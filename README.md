@@ -106,3 +106,7 @@ Figma: https://www.figma.com/design/masO0QdiVxnEvMhdrAxvfy — foundations (colo
 Card faces: Adrian Kennard's CC0 SVG deck, recoloured by `tools/import-cards.mjs`. The card back, felt, wood and leather
 are images in `apps/web/public/cards`, with drawn fallbacks in `apps/web/src/three/textures.ts`. Third-party assets and
 their licences are listed in [`CREDITS.md`](CREDITS.md).
+
+## Licence
+
+Code under the [MIT licence](LICENSE). Third-party assets keep their own licences (see `CREDITS.md`).

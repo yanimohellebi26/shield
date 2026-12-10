@@ -4,7 +4,7 @@
 **Statut :** règles décrites par le joueur, complétées par ses réponses dans cette conversation. Les points encore inconnus sont signalés.  
 **Objet :** document de référence pour comprendre et finaliser les règles avant une éventuelle adaptation jouable.
 
-Ce document décrit votre variante de Shield avec un paquet de 52 cartes. Les précisions les plus récentes priment sur la première description, notamment sur l’ordre du tour : **le joueur choisit son action avant de piocher**.
+Ce document décrit votre variante de Shield avec un paquet de 52 cartes et 2 jokers (deux paquets à partir de 5 joueurs). Les précisions les plus récentes priment sur la première description, notamment sur l’ordre du tour : **le joueur choisit son action avant de piocher**.
 
 Les mentions suivantes permettent de distinguer les niveaux de certitude :
 
@@ -17,7 +17,7 @@ Les mentions suivantes permettent de distinguer les niveaux de certitude :
 
 Les éléments suivants sont confirmés :
 
-1. On utilise un paquet de **52 cartes**.
+1. On utilise **52 cartes et 2 jokers par paquet**, soit 54 cartes ; à partir de 5 joueurs, deux paquets donnent 108 cartes et 4 jokers.
 2. Chaque joueur reçoit **2 cartes de vie face visible**. Leurs valeurs s’additionnent pour former ses HP de départ.
 3. Chaque joueur reçoit **1 carte bouclier face cachée**, inconnue de tous, y compris de son propriétaire.
 4. À son tour, le joueur **choisit son action, puis pioche une carte** pour cette action.
@@ -26,7 +26,7 @@ Les éléments suivants sont confirmés :
 7. La charge reste **face cachée pour tout le monde jusqu’à l’attaque**.
 8. Lorsqu’un joueur est attaqué, son bouclier est révélé. Il **reste ensuite en jeu, face visible**.
 9. Si l’attaque dépasse le bouclier, la cible perd **attaque − bouclier** HP.
-10. Sous le seuil de **5 HP**, un joueur peut demander une carte pour remplacer sa vie ; l’engagement est irrévocable avant de voir la carte, sauf dans le cas suivant.
+10. À **5 HP ou moins**, un joueur peut demander une carte pour remplacer sa vie ; l’engagement est irrévocable avant de voir la carte, sauf dans le cas suivant.
 11. À **exactement 1 HP**, le joueur peut voir la carte de remplacement avant de décider s’il l’accepte.
 12. Le remplacement de vie est limité à **une fois dans la partie** et se fait **en plus de l’action normale**. La portée individuelle de cette limite et le traitement d’un refus à 1 HP sont détaillés plus bas.
 
@@ -34,7 +34,7 @@ Les éléments suivants sont confirmés :
 
 ### 2.1 Le paquet
 
-Un paquet standard de 52 cartes comprend quatre enseignes : cœur, carreau, trèfle et pique, avec 13 cartes dans chacune. Les jokers ne font pas partie de ces 52 cartes. Cette composition est confirmée par le document pédagogique [Introduction to Playing Cards — Project Maths Development Team](https://www.projectmaths.ie/documents/T%26L/IntroductionToPlayingCards.pdf), page imprimée 1, troisième page du PDF.
+Un paquet standard de 52 cartes comprend quatre enseignes : cœur, carreau, trèfle et pique, avec 13 cartes dans chacune. Cette composition standard est confirmée par le document pédagogique [Introduction to Playing Cards — Project Maths Development Team](https://www.projectmaths.ie/documents/T%26L/IntroductionToPlayingCards.pdf), page imprimée 1, troisième page du PDF. La règle maison ajoute deux jokers, soit 54 cartes par paquet.
 
 **Aucun effet lié aux enseignes, aux couleurs rouge/noir ou à des cartes spéciales n’a été décrit.** Leur attribuer un pouvoir constituerait un ajout de règle.
 
@@ -212,9 +212,7 @@ La limitation à un seul changement dans la partie a été formulée à propos d
 
 ### 8.1 Conditions générales
 
-La description initiale permet de demander une nouvelle carte pour remplacer sa vie lorsqu’on a **moins de 5 HP**.
-
-La précision ultérieure est formulée « avoir -5 de vie ». **Lecture retenue au vu du premier message : cela signifie “moins de 5 HP”, soit HP < 5, et non atteindre −5 HP.** Cette interprétation reste signalée pour éviter une confusion sur le seuil.
+Précision du 12 novembre 2026 : un joueur encore en jeu peut remplacer sa vie à **5 HP ou moins (1 à 5 inclus)**, à tout moment, même pendant le tour d’un autre joueur. Ce remplacement ne consomme pas l’action normale et ne change pas le joueur dont c’est le tour.
 
 Le joueur a ensuite précisé deux éléments :
 
@@ -223,7 +221,7 @@ Le joueur a ensuite précisé deux éléments :
 
 **Lecture à confirmer :** chaque joueur possède sa propre possibilité de remplacement. Une limite partagée entre tous les joueurs n’a pas été décrite.
 
-### 8.2 À 2, 3 ou 4 HP : engagement avant de voir
+### 8.2 À 2, 3, 4 ou 5 HP : engagement avant de voir
 
 Le joueur peut décider de remplacer sa vie. S’il s’engage, il est obligé d’accepter la nouvelle carte, même si elle lui donne moins de vie qu’avant.
 
@@ -250,8 +248,8 @@ Ces questions doivent être tranchées pour savoir si l’on peut tenter à nouv
 
 | HP actuels | Application de la règle décrite |
 |---|---|
-| 5 ou plus | Pas de remplacement au titre du seuil « moins de 5 ». |
-| 2, 3 ou 4 | Remplacement possible si le droit est encore disponible ; engagement avant de voir. |
+| 6 ou plus | Pas de remplacement. |
+| 2, 3, 4 ou 5 | Remplacement possible si le droit est encore disponible ; engagement avant de voir. |
 | Exactement 1 | Possibilité de voir la carte avant d’accepter. |
 | 0 ou moins | Non précisé : il faut définir l’élimination et la priorité éventuelle du remplacement. |
 
@@ -294,7 +292,7 @@ Il faut notamment préciser si un coup qui fait passer directement de 6 à −2 
 
 ### 10.2 Circulation des cartes
 
-Les cartes de vie, de bouclier, de charge et d’attaque proviennent du même paquet de 52 cartes. Leur circulation doit rester cohérente : une carte installée devant un joueur ne peut pas être simultanément disponible dans la pioche.
+Les cartes de vie, de bouclier, de charge et d’attaque proviennent des mêmes paquets, jokers inclus. Leur circulation doit rester cohérente : une carte installée devant un joueur ne peut pas être simultanément disponible dans la pioche.
 
 Les règles suivantes restent ouvertes :
 
@@ -386,12 +384,12 @@ Ce fichier constitue la transcription des règles connues et de leurs limites ac
 | 1–3 | Charge | On peut charger plusieurs tours de suite, **sans limite**. Toutes les cartes chargées s’ajoutent à la prochaine attaque, puis partent à la défausse. La charge est conservée si l’on fait une autre action entre-temps. |
 | 9 | Mort et victoire | À **0 HP ou moins**, le joueur est **éliminé immédiatement**, même s’il n’a pas utilisé son remplacement de vie. Le dernier joueur en vie gagne. |
 | 10 | Défausse et pioche vide | Les cartes utilisées vont **face visible dans une défausse**. Quand la pioche est vide, la défausse est **mélangée pour former une nouvelle pioche**. |
-| 6–7 | Remplacement de vie (révisé le 9 novembre 2026) | **À tout moment, même pendant le tour d’un autre joueur**, une fois par joueur et par partie, sous 5 HP. Ce n’est pas une action : le tour en cours continue. À 1 HP, le joueur voit la carte, la table attend sa décision, et **refuser la carte consomme quand même** ce droit. *Avant : seulement au début de son propre tour.* |
+| 6–7 | Remplacement de vie (révisé le 12 novembre 2026) | **À tout moment, même pendant le tour d’un autre joueur**, une fois par joueur et par partie, **à 5 HP ou moins (1 à 5 inclus)**. Ce n’est pas une action : le tour en cours continue. À 1 HP, le joueur voit la carte, la table attend sa décision, et **refuser la carte consomme quand même** ce droit. *Avant : seulement au début de son propre tour.* |
 | 11 | Nombre de joueurs | **2 à 8 joueurs.** |
 | — | Un seul bouclier | Chaque joueur a **un seul bouclier** à la fois, face cachée tant qu'il n'a pas été attaqué, face visible ensuite. |
 | 1–3 | Charge empilée et secrète | Les cartes de charge sont **empilées** en une seule pile. Personne, propriétaire compris, ne connaît la charge avant que son propriétaire frappe. |
 | — | Charge menacée (révisée après l'étude d'équilibrage, `docs/EQUILIBRAGE.md`) | Si un joueur qui a une charge **subit des dégâts** (l'attaque dépasse son bouclier), il **perd toute sa charge** (cartes à la défausse, face visible), quelle que soit sa valeur. Si le bouclier bloque tout (0 dégât), la charge n'est pas menacée. *Règle précédente, abandonnée : perte seulement si l'attaque dépassait la charge ; elle rendait l'accumulation de charges dominante.* |
-| — | Nombre de paquets | **1 paquet de 52 cartes de 2 à 4 joueurs, 2 paquets mélangés (104 cartes) de 5 à 8 joueurs.** Avec un seul paquet, à 8 joueurs, 26 % des cartes révélées avaient déjà été vues dans la partie ; avec deux, presque aucune. |
+| — | Nombre de paquets | **1 paquet de 54 cartes, dont 2 jokers, de 2 à 4 joueurs ; 2 paquets mélangés (108 cartes, dont 4 jokers) de 5 à 8 joueurs.** Avec un seul paquet, à 8 joueurs, 26 % des cartes révélées avaient déjà été vues dans la partie ; avec deux, presque aucune. |
 | — | Qui voit le bouclier (9 novembre 2026) | Le bouclier de départ est **inconnu de tous, propriétaire compris**. Tout bouclier reçu ensuite, qu'on se le donne soi-même ou qu'un autre joueur l'impose, est **vu par son propriétaire seul** (celui qui l'impose ne le voit pas). Il devient visible de tous dès la première attaque. |
 | — | Affichage de la vie (9 novembre 2026) | Les cartes de vie affichées font toujours **exactement** le total des HP (5 HP : 3 + 2, par exemple). Ce sont des cartes d’affichage, pas des cartes de la pioche. |
 | — | Partie à deux joueurs | Le joueur qui joue **en second commence avec 3 HP de plus** (compense l'avantage du premier joueur : 55–57 % de victoires sans bonus, 51–52 % avec). |
@@ -402,7 +400,19 @@ Ce fichier constitue la transcription des règles connues et de leurs limites ac
 |---|---|---|
 | 4 | Bouclier | Sa valeur reste identique après chaque attaque (aucune usure). |
 | 5 | Cible | La cible (attaque ou changement de bouclier adverse) est désignée **avant** la pioche, avec l’action. |
-| 8 | Suivi de la vie | Le remplacement fixe les HP à la valeur de la carte ; les anciennes cartes de vie partent à la défausse. Un joueur qui commence sous 5 HP peut l’utiliser dès son premier tour. |
+| 8 | Suivi de la vie | Le remplacement fixe les HP à la valeur de la carte ; les anciennes cartes de vie partent à la défausse. Un joueur qui commence à 5 HP ou moins peut l’utiliser dès le début de la partie, même avant son premier tour. |
 | 10 | Autres cartes | Ancien bouclier, carte refusée à 1 HP et cartes d’un joueur éliminé (vie, bouclier, charge) vont à la défausse, face visible. |
 | 11 | Organisation | Premier joueur tiré au hasard, sens horaire. |
 | 12 | Informations publiques | HP courants, défausse et carte refusée sont visibles de tous. |
+
+
+## 15. Jokers — règle du 12 novembre 2026
+
+Deux jokers par paquet, quatre avec deux paquets. Une seule alternance pour toute la table : **20, 0, 20, 0…**, selon l’ordre de révélation, pour la vie, les attaques, les charges et les boucliers.
+
+- Les vies de départ sont révélées dans l’ordre de distribution, joueur par joueur. Les boucliers de départ restent cachés et ne comptent pas encore.
+- Une charge ou un bouclier caché attend sa révélation. Consulter son bouclier en privé ne fixe pas sa valeur ; il affiche « ? » jusqu’à sa révélation publique.
+- Lors d’une attaque, on résout la carte d’attaque, les charges dans leur ordre d’ajout, puis le bouclier. Un joker révélé conserve sa valeur tant qu’il reste en jeu.
+- Une carte cachée envoyée dans la défausse visible est révélée et compte aussi. Un joker repioché après remélange attend une nouvelle révélation pour recevoir une nouvelle valeur ; le compteur global ne revient pas à zéro.
+- Une carte proposée à 1 HP reçoit sa valeur dès qu’elle est consultée. Le joueur peut la refuser selon la règle habituelle ; la révélation compte quand même.
+- Remplacer sa vie par un joker à 0 donne 0 HP et élimine immédiatement le joueur. Si c’était son tour, on passe au suivant ; sinon le tour en cours continue. Le dernier survivant gagne.

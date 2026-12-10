@@ -25,20 +25,22 @@ export function rankLabel(rank: number): string {
 }
 
 export function cardLabel(card: Card): string {
+  if (card.joker) return `Joker ${card.rank < 0 ? '?' : card.rank}`;
   const suit = { S: '♠', H: '♥', D: '♦', C: '♣' }[card.suit];
   return `${rankLabel(card.rank)}${suit}`;
 }
 
 /**
- * `copies` standard 52-card decks, unshuffled. Card ids stay unique across copies
+ * `copies` standard decks plus two jokers each (unless disabled), unshuffled. Card ids stay unique across copies
  * ("S12" in the first deck, "S12.1" in the second…).
  */
-export function fullDeck(copies = 1): Card[] {
+export function fullDeck(copies = 1, jokers = true): Card[] {
   const cards: Card[] = [];
   for (let k = 0; k < copies; k++) {
     for (const suit of SUITS) {
       for (let rank = 1; rank <= 13; rank++) cards.push({ id: k ? `${suit}${rank}.${k}` : `${suit}${rank}`, suit, rank });
     }
+    if (jokers) for (let j = 0; j < 2; j++) cards.push({ id: `joker${j}.${k}`, suit: j ? 'H' : 'S', rank: -1, joker: true });
   }
   return cards;
 }

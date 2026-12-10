@@ -5,7 +5,7 @@ import type { Command } from './types';
 const EXPECTED = 7;
 
 function estimatedShield(p: PlayerView): number {
-  return p.shield && !isHidden(p.shield) ? p.shield.rank : EXPECTED;
+  return p.shield && !isHidden(p.shield) ? (p.shield.rank < 0 ? 10 : p.shield.rank) : EXPECTED;
 }
 
 /**
@@ -45,20 +45,20 @@ export function chooseBotCommand(view: GameView, legal: Command[], random: () =>
       case 'charge': {
         // Any hit that gets through loses the whole charge, so a bigger pile is a bigger bet.
         // Charge less when already holding cards, when our shield is weak or known, and at busy tables.
-        const mine = me.shield && !isHidden(me.shield) ? me.shield.rank : EXPECTED;
+        const mine = estimatedShield(me);
         const opponents = view.players.filter((p) => !p.eliminated && p.id !== me.id).length;
         score = 3.4 - me.chargeCount * 1.5 - (mine < EXPECTED ? 1.2 : 0) - (opponents >= 3 ? 0.6 : 0);
         break;
       }
       case 'shieldSelf': {
         // A weak revealed shield exposes us; it matters more when it protects a charge.
-        const mine = me.shield && !isHidden(me.shield) ? me.shield.rank : EXPECTED;
+        const mine = estimatedShield(me);
         score = (EXPECTED - mine) * 0.9 + (me.hp < 8 ? 1 : 0) + (mine < EXPECTED ? me.chargeCount * 0.8 : 0);
         break;
       }
       case 'shieldOther': {
         const t = byId.get(a.target)!;
-        score = t.shield && !isHidden(t.shield) ? (t.shield.rank - EXPECTED) * 0.8 : -1;
+        score = t.shield && !isHidden(t.shield) ? (estimatedShield(t) - EXPECTED) * 0.8 : -1;
         break;
       }
       case 'pass':

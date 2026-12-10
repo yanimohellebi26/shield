@@ -1,9 +1,9 @@
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { ARENA, CARD_H, CARD_W, deckPos, discardPos, FLAT, TABLE_RADII } from '../game/layout';
 import { useGame } from '../game/store';
 import { Card3D } from './Card3D';
-import { feltTexture, noiseTexture, woodTexture } from './textures';
+import { feltTexture, leatherTexture, matTexture, noiseTexture, woodTexture } from './textures';
 
 function ellipseShape(rx: number, rz: number): THREE.Shape {
   const s = new THREE.Shape();
@@ -45,20 +45,40 @@ function band(portrait: boolean, outerGrow: number, innerGrow: number): THREE.Sh
   return s;
 }
 
+/** Brass upholstery tacks along the padded leather rail, drawn in a single InstancedMesh. */
+function BrassStuds({ portrait }: { portrait: boolean }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const pts = useMemo(() => outline(portrait, 0.56).getSpacedPoints(28).slice(0, 28), [portrait]);
+  useLayoutEffect(() => {
+    const m = ref.current;
+    if (!m) return;
+    const dummy = new THREE.Object3D();
+    pts.forEach((p, i) => {
+      dummy.position.set(p.x, 0.19, -p.y);
+      dummy.scale.set(1, 0.45, 1);
+      dummy.updateMatrix();
+      m.setMatrixAt(i, dummy.matrix);
+    });
+    m.instanceMatrix.needsUpdate = true;
+  }, [pts]);
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, pts.length]}>
+      <sphereGeometry args={[0.055, 12, 8]} />
+      <meshStandardMaterial color="#e0b862" metalness={0.95} roughness={0.22} emissive="#3a280a" />
+    </instancedMesh>
+  );
+}
+
 /**
  * The table: embroidered felt, a brass inlay at the felt edge, a padded leather rail and a
  * lacquered wooden rim, standing over a dark floor.
  */
 export function TableSurface() {
   const portrait = useGame((s) => s.portrait);
-  const felt = useMemo(() => feltTexture(), []);
+  const felt = useMemo(() => feltTexture(portrait), [portrait]);
   const wood = useMemo(() => woodTexture(), []);
   const feltBump = useMemo(() => noiseTexture(256, 90), []);
-  const leatherBump = useMemo(() => {
-    const t = noiseTexture(128, 70);
-    t.repeat.set(40, 4);
-    return t;
-  }, []);
+  const leatherBump = useMemo(() => leatherTexture(), []);
   const geos = useMemo(() => {
     const w = portrait ? ARENA.w : 2 * TABLE_RADII[0];
     const d = portrait ? ARENA.d : 2 * TABLE_RADII[1];
@@ -91,6 +111,7 @@ export function TableSurface() {
       <mesh geometry={geos.rail} rotation-x={-Math.PI / 2} position-y={0.02} castShadow receiveShadow>
         <meshPhysicalMaterial color="#2a130b" roughness={0.78} bumpMap={leatherBump} bumpScale={0.4} sheen={0.6} sheenColor="#6b3a22" sheenRoughness={0.5} />
       </mesh>
+      <BrassStuds portrait={portrait} />
       <mesh rotation-x={-Math.PI / 2} position-y={-0.6} receiveShadow>
         <planeGeometry args={[80, 80]} />
         <meshStandardMaterial color="#07090d" roughness={1} />
@@ -116,6 +137,14 @@ export function Piles() {
 
   return (
     <group>
+      <mesh position={[DECK_POS[0], 0.004, DECK_POS[2]]} rotation-x={-Math.PI / 2}>
+        <planeGeometry args={[0.82, 1.09]} />
+        <meshBasicMaterial map={matTexture('', '#c99a4b')} transparent depthWrite={false} toneMapped={false} />
+      </mesh>
+      <mesh position={[DISCARD_POS[0], 0.004, DISCARD_POS[2]]} rotation-x={-Math.PI / 2}>
+        <planeGeometry args={[0.82, 1.09]} />
+        <meshBasicMaterial map={matTexture('', '#c99a4b')} transparent depthWrite={false} toneMapped={false} />
+      </mesh>
       {deckLayers > 0 && (
         <group position={[DECK_POS[0], 0, DECK_POS[2]]}>
           {/* The stack's edges as one block, with a real card on top: far cheaper than one mesh per card. */}

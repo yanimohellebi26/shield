@@ -473,7 +473,7 @@ export async function animateEvent(e: UiEvent, after?: GameView): Promise<void> 
       }
       // Once attacked, the shield is public: it stops being "secret" on its owner's side.
       useGame.setState({
-        shown: { ...get().shown!, players: get().shown!.players.map((p) => (p.id === e.target ? { ...p, shieldPrivate: false } : p)) },
+        shown: { ...get().shown!, players: get().shown!.players.map((p) => (p.id === e.target ? { ...p, shield: e.shield, shieldPrivate: false } : p)) },
       });
       burst(shieldAt, e.damage > 0 ? '#ff4b3a' : '#5aa9ff', e.damage > 0 ? 1.4 : 1.1);
       play(e.damage > 0 ? 'hit' : 'block', { volume: e.damage > 0 ? Math.min(1, 0.6 + e.damage / 20) : 0.8 });

@@ -64,3 +64,7 @@ function* transitions(rec: GameRecord) {
 ```
 
 La récompense finale vaut par exemple +1 pour `winner`, -1 pour les autres. `replayRecord(rec)` vérifie qu'un fichier se rejoue sans erreur.
+
+### Jokers (12 novembre 2026)
+
+Les nouvelles parties enregistrent explicitement `rules.jokers`. Les enregistrements antérieurs qui ne contiennent pas cette option sont rejoués sans jokers, afin de conserver leur mélange initial. La valeur 20/0 est reconstruite en rejouant les révélations dans leur ordre ; aucun tirage aléatoire supplémentaire n’est nécessaire.

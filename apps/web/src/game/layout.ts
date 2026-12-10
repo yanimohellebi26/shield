@@ -22,13 +22,13 @@ export function isPortrait() {
 
 /** Landscape oval radii. */
 export const TABLE_RADII: [number, number] = [9.4, 5.7];
-/** Portrait arena: a rounded felt rectangle. */
-export const ARENA = { w: 8.7, d: 4.6, z: -2.55, r: 1.0 };
+/** Portrait arena: a full-screen vertical stadium table with opponents seated around the upper arch. */
+export const ARENA = { w: 7.5, d: 13.8, z: -2.55, r: 1.75 };
 
-export const deckPos = (): Vec3 => (portrait ? [-3.1, 0, ARENA.z + 1.3] : [-0.9, 0, -0.1]);
-export const discardPos = (): Vec3 => (portrait ? [3.1, 0, ARENA.z + 1.3] : [0.9, 0, -0.1]);
+export const deckPos = (): Vec3 => (portrait ? [-1.1, 0, -1.25] : [-0.9, 0, -0.1]);
+export const discardPos = (): Vec3 => (portrait ? [1.1, 0, -1.25] : [0.9, 0, -0.1]);
 /** Where a 1 HP offer is shown, large, in front of the camera. */
-export const offerPos = (): Vec3 => (portrait ? [0, 4, ARENA.z + 0.4] : [0, 4.2, 3.4]);
+export const offerPos = (): Vec3 => (portrait ? [0, 3.8, -0.5] : [0, 4.2, 3.4]);
 
 export type Slot = 'life0' | 'life1' | 'shield' | 'charge';
 const SLOT_X: Record<Slot, number> = { life0: -1.42, life1: -0.64, shield: 0.38, charge: 1.5 };
@@ -42,18 +42,62 @@ export interface SeatLayout {
   tile: boolean;
 }
 
-/** Portrait opponent grid: 3 columns, filled row by row from the top. */
-const GRID_X = [-3.05, 0, 3.05];
-const GRID_Z = [-9.9, -7.9, -5.9];
+/**
+ * Portrait opponent seats arranged clockwise in an amphitheatre arch inside the upper half
+ * of the vertical table, indexed by number of opponents (1..7).
+ */
+const PORTRAIT_RING: Record<number, [number, number][]> = {
+  1: [[0, -7.2]],
+  2: [
+    [-1.85, -6.8],
+    [1.85, -6.8],
+  ],
+  3: [
+    [-2.25, -5.4],
+    [0, -7.6],
+    [2.25, -5.4],
+  ],
+  4: [
+    [-2.35, -4.6],
+    [-1.25, -7.5],
+    [1.25, -7.5],
+    [2.35, -4.6],
+  ],
+  5: [
+    [-2.35, -4.2],
+    [-2.05, -6.9],
+    [0, -7.85],
+    [2.05, -6.9],
+    [2.35, -4.2],
+  ],
+  6: [
+    [-2.35, -3.4],
+    [-2.45, -5.95],
+    [-1.15, -8.05],
+    [1.15, -8.05],
+    [2.45, -5.95],
+    [2.35, -3.4],
+  ],
+  7: [
+    [-2.35, -3.2],
+    [-2.45, -5.65],
+    [-2.02, -7.85],
+    [0, -8.35],
+    [2.02, -7.85],
+    [2.45, -5.65],
+    [2.35, -3.2],
+  ],
+};
 
 export function seatLayouts(n: number, localIndex: number): SeatLayout[] {
   return Array.from({ length: n }, (_, i) => {
     const rel = (i - localIndex + n) % n;
     const local = rel === 0;
     if (portrait) {
-      if (local) return { pos: [0, 0, 1.55], scale: 1.8, rel, tile: false };
-      const k = rel - 1;
-      return { pos: [GRID_X[k % 3]!, 0, GRID_Z[Math.floor(k / 3)]!], scale: 0.55, rel, tile: true };
+      if (local) return { pos: [-0.14, 0, 2.15], scale: 1.32, rel, tile: false };
+      const ring = PORTRAIT_RING[n - 1] ?? PORTRAIT_RING[7]!;
+      const [x, z] = ring[rel - 1] ?? [0, -7.8];
+      return { pos: [x, 0, z], scale: 0.55, rel, tile: true };
     }
     const theta = Math.PI / 2 + (2 * Math.PI * rel) / n;
     const scale = local ? 1.22 : n <= 4 ? 1.12 : n <= 6 ? 1.02 : 0.94;
@@ -70,7 +114,7 @@ export function slotPos(seat: SeatLayout, slot: Slot, stack = 0): Vec3 {
 
 /** A point above the table where drawn cards are presented to everyone. */
 export function hoverPos(seat: SeatLayout, offsetX = 0): Vec3 {
-  if (portrait) return [offsetX, 3.0, ARENA.z + 0.3];
+  if (portrait) return [offsetX * 0.85, 3.0, -1.6];
   const [x, , z] = seat.pos;
   return [x * 0.55 + offsetX, 3.0, z * 0.55 + 1.2];
 }

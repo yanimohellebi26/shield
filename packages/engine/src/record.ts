@@ -1,4 +1,4 @@
-import { apply, createGame } from './engine';
+import { apply, createGame, rulesOf } from './engine';
 import type { Command, GameState, RuleOptions } from './types';
 
 /**
@@ -36,7 +36,7 @@ export function newRecord(source: GameRecord['source'], state: GameState, seed: 
     startedAt: new Date().toISOString(),
     endedAt: null,
     seed,
-    ...(state.rules ? { rules: state.rules } : {}),
+    rules: { ...state.rules, jokers: rulesOf(state).jokers },
     players,
     moves: [],
     winner: null,
@@ -51,7 +51,7 @@ export function newRecord(source: GameRecord['source'], state: GameState, seed: 
 export function replayRecord(rec: GameRecord): { ok: true; state: GameState } | { ok: false; error: string } {
   try {
     if (rec.v !== 1 || !Array.isArray(rec.players) || !Array.isArray(rec.moves)) return { ok: false, error: 'bad format' };
-    let state = createGame({ players: rec.players.map(({ id, name }) => ({ id, name })), seed: rec.seed, rules: rec.rules });
+    let state = createGame({ players: rec.players.map(({ id, name }) => ({ id, name })), seed: rec.seed, rules: { jokers: false, ...rec.rules } });
     for (const m of rec.moves) state = apply(state, m.player, m.cmd).state;
     if (rec.finished && (state.phase !== 'over' || state.winner !== rec.winner)) return { ok: false, error: 'result does not match' };
     return { ok: true, state };

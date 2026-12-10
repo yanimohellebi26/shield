@@ -1,5 +1,6 @@
-import { isHidden, type PlayerView } from '@shield/engine';
-import { CARD_H, slotPos, deckPos, discardPos, seatLayouts, type SeatLayout, type Vec3 } from '../game/layout';
+import { useState } from 'react';
+import { isHidden, type Card, type PlayerView } from '@shield/engine';
+import { CARD_H, isPortrait, slotPos, deckPos, discardPos, seatLayouts, type SeatLayout, type Vec3 } from '../game/layout';
 import { LOCAL_ID, useGame, type Popup } from '../game/store';
 import { useAnchor } from '../three/anchors';
 import { lifeCards } from '../game/lifeCards';
@@ -7,7 +8,7 @@ import { cardUrl } from '../three/textures';
 import { t } from './i18n';
 import { useLang } from './prefs';
 import { useTargetNumbers } from './Hud';
-import { IconCharge, IconHeart, IconLifeSwap, IconOut, IconShieldValue } from './icons';
+import { IconAttack, IconCharge, IconClose, IconLifeSwap, IconOut, IconShieldValue, IconSwapShield } from './icons';
 
 function Anchored({ pos, className, children, onClick, title }: { pos: Vec3; className?: string; children: React.ReactNode; onClick?: () => void; title?: string }) {
   const ref = useAnchor(pos);
@@ -32,8 +33,8 @@ function SeatBadge({ player, seat }: { player: PlayerView; seat: SeatLayout }) {
   const active = focus === player.id && !out;
   const targetable = !!targeting && !isLocal && !out;
   const shield = ov.shieldCard[player.id] ?? player.shield;
-  const shieldValue = shield && !isHidden(shield) ? shield.rank : '?';
-  const pos: Vec3 = [seat.pos[0], 0, seat.pos[2] + (CARD_H / 2) * seat.scale + 0.36];
+  const shieldValue = shield && !isHidden(shield) && shield.rank >= 0 ? shield.rank : '?';
+  const pos: Vec3 = [isPortrait() && isLocal ? 0 : seat.pos[0], 0, seat.pos[2] + (CARD_H / 2) * seat.scale + 0.36];
   const number = useTargetNumbers().get(player.id);
 
   return (
@@ -42,7 +43,7 @@ function SeatBadge({ player, seat }: { player: PlayerView; seat: SeatLayout }) {
       className={['seat-badge', isLocal ? 'local' : '', active ? 'active' : '', out ? 'out' : '', targetable ? `target ${targeting}` : ''].join(' ')}
       onClick={() => targetable && pickTarget(player.id)}
     >
-      <span className={`hp-seal ${hp < 5 && !out && !dealing ? 'low' : ''}`} title="HP">
+      <span className={`hp-seal ${hp <= 5 && !out && !dealing ? 'low' : ''}`} title="HP">
         {out ? <IconOut /> : dealing && hp === 0 ? '–' : hp}
       </span>
       <span className="plate-body">
@@ -74,7 +75,7 @@ function SeatBadge({ player, seat }: { player: PlayerView; seat: SeatLayout }) {
 }
 
 /** Phone opponent tile (Figma "Opponent Tile"): mini life cards, name, HP, shield value, charge. */
-function OpponentTile({ player, seat }: { player: PlayerView; seat: SeatLayout }) {
+function OpponentTile({ player, seat, onInspect }: { player: PlayerView; seat: SeatLayout; onInspect: (id: string) => void }) {
   const ov = useGame((s) => s.ov);
   const focus = useGame((s) => s.focus);
   const targeting = useGame((s) => s.targeting);
@@ -86,40 +87,36 @@ function OpponentTile({ player, seat }: { player: PlayerView; seat: SeatLayout }
   const active = focus === player.id && !out;
   const targetable = !!targeting && !out;
   const shield = ov.shieldCard[player.id] ?? player.shield;
-  const shieldValue = shield && !isHidden(shield) ? shield.rank : '?';
+  const shieldValue = shield && !isHidden(shield) && shield.rank >= 0 ? shield.rank : '?';
   const life = ov.hideLife[player.id] ? [] : dealing ? player.life : lifeCards(player.life, hp);
   return (
     <Anchored
       pos={seat.pos}
       className={['tile', active ? 'active' : '', out ? 'out' : '', targetable ? `target ${targeting}` : ''].join(' ')}
-      onClick={() => targetable && pickTarget(player.id)}
+      onClick={() => (targetable ? pickTarget(player.id) : onInspect(player.id))}
     >
-      <span className="tile-cards">
-        {life.map((c, i) => (
-          <img key={c.id} src={cardUrl(c)} alt="" style={{ transform: `rotate(${i ? -5 : 6}deg)`, left: i * 10, top: i ? 0 : 4 }} />
-        ))}
-      </span>
-      <span className="tile-info">
-        <span className="tile-name">{player.name}</span>
-        <span className="tile-hp">
-          {out ? (
-            <IconOut />
-          ) : (
-            <>
-              <IconHeart className="heart" />
-              {dealing && hp === 0 ? '–' : hp}
-            </>
-          )}
+      <span className="tile-top">
+        <span className="tile-cards">
+          {life.map((c, i) => (
+            <img key={c.id} src={cardUrl(c)} alt="" style={{ transform: `rotate(${i ? 7 : -7}deg)`, left: i * 11, top: i ? 1 : 0 }} />
+          ))}
         </span>
-        <span className="tile-chips">
-          <span className="chip shield">
-            <IconShieldValue />
-            {shieldValue}
-          </span>
-          <span className="chip charge">
-            <IconCharge />
-            {player.chargeCount}
-          </span>
+        <span className={`hp-seal tile-seal ${hp <= 5 && !out && !dealing ? 'low' : ''}`}>
+          {out ? <IconOut /> : dealing && hp === 0 ? '–' : hp}
+        </span>
+      </span>
+      <span className="tile-name">{player.name}</span>
+      <span className="tile-chips">
+        <span className="chip shield" title={t('chip.shield')}>
+          <IconShieldValue />
+          {shieldValue}
+        </span>
+        <span className="chip charge" title={t('chip.charge')}>
+          <IconCharge />
+          {player.chargeCount}
+        </span>
+        <span className={`chip life ${player.lifeSwapUsed ? 'used' : ''}`} title={player.lifeSwapUsed ? t('chip.lifeUsed') : t('chip.lifeFree')}>
+          <IconLifeSwap />
         </span>
       </span>
     </Anchored>
@@ -141,7 +138,7 @@ function ShieldTag({ player, seat }: { player: PlayerView; seat: SeatLayout }) {
       title={secret ? t('seat.shieldSecretHint') : undefined}
     >
       <IconShieldValue />
-      {isHidden(shield) ? t('seat.shield') : secret ? t('seat.shieldSecret', { n: shield.rank }) : `${t('seat.shield')} ${shield.rank}`}
+      {isHidden(shield) ? t('seat.shield') : secret ? t('seat.shieldSecret', { n: shield.rank < 0 ? '?' : shield.rank }) : `${t('seat.shield')} ${shield.rank}`}
     </Anchored>
   );
 }
@@ -169,6 +166,124 @@ function PopupView({ p }: { p: Popup }) {
   );
 }
 
+function PlayerInspector({ player, onClose }: { player: PlayerView; onClose: () => void }) {
+  const ov = useGame((s) => s.ov);
+  const shown = useGame((s) => s.shown);
+  const busy = useGame((s) => s.busy);
+  const queued = useGame((s) => s.queue.length);
+  const legal = useGame((s) => s.legal);
+  const send = useGame((s) => s.send);
+  const hp = ov.hp[player.id] ?? player.hp;
+  const out = player.eliminated || hp <= 0;
+  const shield = ov.shieldCard[player.id] ?? player.shield;
+  const shieldKnown = shield && !isHidden(shield) && shield.rank >= 0;
+  const life = lifeCards(player.life, hp);
+  const myTurn = !!shown && shown.current === LOCAL_ID && !busy && queued === 0 && shown.phase === 'action';
+  const canAttack = myTurn && !out && legal.some((c) => c.type === 'act' && c.action.type === 'attack' && c.action.target === player.id);
+  const canSwap = myTurn && !out && legal.some((c) => c.type === 'act' && c.action.type === 'shieldOther' && c.action.target === player.id);
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal inspector-card" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={player.name}>
+        <div className="modal-head">
+          <div className="inspector-title">
+            <span className={`hp-seal ${hp <= 5 && !out ? 'low' : ''}`}>{out ? <IconOut /> : hp}</span>
+            <h2>{player.name}</h2>
+          </div>
+          <button className="icon-btn small" onClick={onClose} aria-label={t('settings.close')}>
+            <IconClose />
+          </button>
+        </div>
+        <div className="inspector-cards">
+          {life.map((c) => (
+            <img key={c.id} className="inspector-card-img life-frame" src={cardUrl(c)} alt="" />
+          ))}
+          {shield && (
+            <img
+              className="inspector-card-img shield-frame"
+              src={shieldKnown ? cardUrl(shield) : `${import.meta.env.BASE_URL}cards/back.jpg`}
+              alt=""
+            />
+          )}
+        </div>
+        <div className="inspector-stats">
+          <div className="chip shield">
+            <IconShieldValue />
+            {shieldKnown ? t('inspect.shieldKnown', { n: shield.rank }) : t('inspect.shieldHidden')}
+          </div>
+          <div className="chip charge">
+            <IconCharge />
+            {t('inspect.chargeCount', { n: player.chargeCount })}
+          </div>
+          <div className={`chip life ${player.lifeSwapUsed ? 'used' : ''}`}>
+            <IconLifeSwap />
+            {player.lifeSwapUsed ? t('chip.lifeUsed') : t('chip.lifeFree')}
+          </div>
+        </div>
+        {(canAttack || canSwap) && (
+          <div className="inspector-actions">
+            {canAttack && (
+              <button
+                className="act attack"
+                onClick={() => {
+                  onClose();
+                  send({ type: 'act', action: { type: 'attack', target: player.id } });
+                }}
+              >
+                <span className="act-icon">
+                  <IconAttack />
+                </span>
+                <span className="act-name">{t('act.attack')}</span>
+                <span className="act-sub">{player.name}</span>
+              </button>
+            )}
+            {canSwap && (
+              <button
+                className="act other"
+                onClick={() => {
+                  onClose();
+                  send({ type: 'act', action: { type: 'shieldOther', target: player.id } });
+                }}
+              >
+                <span className="act-icon">
+                  <IconSwapShield />
+                </span>
+                <span className="act-name">{t('act.other')}</span>
+                <span className="act-sub">{player.name}</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function DiscardInspector({ cards, onClose }: { cards: Card[]; onClose: () => void }) {
+  const recent = [...cards].reverse();
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal inspector-card" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('inspect.discardTitle', { n: cards.length })}>
+        <div className="modal-head">
+          <h2>{t('inspect.discardTitle', { n: cards.length })}</h2>
+          <button className="icon-btn small" onClick={onClose} aria-label={t('settings.close')}>
+            <IconClose />
+          </button>
+        </div>
+        {recent.length === 0 ? (
+          <div className="chat-empty">{t('inspect.discardEmpty')}</div>
+        ) : (
+          <div className="discard-grid">
+            {recent.map((c, i) => (
+              <img key={`${c.id}-${i}`} className="inspector-card-img" src={cardUrl(c)} alt="" />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** Screen-space labels that follow the 3D table: seat badges, pile counts, popups. */
 export function Overlay() {
   useLang();
@@ -176,16 +291,19 @@ export function Overlay() {
   useGame((s) => s.portrait);
   const ov = useGame((s) => s.ov);
   const popups = useGame((s) => s.popups);
+  const [inspectId, setInspectId] = useState<string | null>(null);
+  const [discardOpen, setDiscardOpen] = useState(false);
   if (!shown) return null;
   const localIndex = Math.max(0, shown.players.findIndex((p) => p.id === LOCAL_ID));
   const layouts = seatLayouts(shown.players.length, localIndex);
   const deckCount = Math.max(0, shown.deckCount + ov.deckDelta);
   const discardCount = ov.discardCount ?? shown.discard.length;
+  const inspected = inspectId ? shown.players.find((p) => p.id === inspectId) : null;
   return (
     <div className="overlay">
       {shown.players.map((p, i) =>
         layouts[i]!.tile ? (
-          <OpponentTile key={p.id} player={p} seat={layouts[i]!} />
+          <OpponentTile key={p.id} player={p} seat={layouts[i]!} onInspect={setInspectId} />
         ) : (
           <span key={p.id}>
             <SeatBadge player={p} seat={layouts[i]!} />
@@ -197,12 +315,14 @@ export function Overlay() {
       <Anchored pos={[deckPos()[0], 0, deckPos()[2] + 0.82]} className="pile-label">
         {t('seat.deck', { n: deckCount })}
       </Anchored>
-      <Anchored pos={[discardPos()[0], 0, discardPos()[2] + 0.82]} className="pile-label">
+      <Anchored pos={[discardPos()[0], 0, discardPos()[2] + 0.82]} className="pile-label clickable" onClick={() => setDiscardOpen(true)}>
         {t('seat.discard', { n: discardCount })}
       </Anchored>
       {popups.map((p) => (
         <PopupView key={p.id} p={p} />
       ))}
+      {inspected && <PlayerInspector player={inspected} onClose={() => setInspectId(null)} />}
+      {discardOpen && <DiscardInspector cards={shown.discard} onClose={() => setDiscardOpen(false)} />}
     </div>
   );
 }

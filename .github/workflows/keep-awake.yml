@@ -18,5 +18,7 @@ jobs:
           for i in 1 2 3 4 5 6; do
             code=$(curl -s -o /dev/null -m 90 -w '%{http_code}' https://shield-server-j0kv.onrender.com/ || true)
             echo "$(date -u +%H:%M:%S) $code"
-            [ "$i" -lt 6 ] && sleep 240
+            # An `if` rather than `[ … ] && sleep`: on the last round the test is false and would
+            # become the script's exit status, failing every run.
+            if [ "$i" -lt 6 ]; then sleep 240; fi
           done

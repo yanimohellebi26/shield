@@ -4,17 +4,30 @@ Web adaptation of the SHIELD card-combat game (2–8 players). Rules: `SHIELD_RE
 
 ## Run
 
+Node 22.
+
 ```bash
 npm install
 npm run dev        # http://localhost:5173
 npm run server     # game server for online tables, ws://localhost:2567
-npm test           # rules engine tests
 npm run typecheck
 npm run build
-npm run e2e        # browser tests: no-stall robustness (desktop, 4× slower CPU, phone) + render budget
 ```
 
-Dev URL switches: `?autoplay` (your seat plays itself), `?speed=3`, `?off=bloom,shadows,sparkles,spot,domes,bursts` (isolate rendering cost).
+Dev URL switches: `?autoplay` (your seat plays itself), `?speed=3`, `?off=bloom,bursts,shadows` (isolate rendering cost).
+
+## Tests
+
+```bash
+npm test           # Vitest: rules engine (packages/engine/test) + server integration with two clients (apps/server/test)
+npm run e2e        # Playwright, starts its own dev and game servers, needs Google Chrome
+npm run balance -w @shield/engine   # balance simulations, see docs/EQUILIBRAGE.md
+```
+
+`npm run e2e` covers: no-stall robustness (8 players on desktop, 4× slower CPU, phone), render budget, a two-browser
+online game with a mid-game reload, and joker rendering. It renders with SwiftShader (no GPU) and uses timing
+thresholds, so run it on an otherwise idle machine. To check the deployed site instead:
+`cd apps/web && npx playwright test -c playwright.live.config.ts online`.
 
 ## Layout
 

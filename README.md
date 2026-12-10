@@ -1,6 +1,62 @@
 # SHIELD
 
-Web adaptation of the SHIELD card-combat game (2–8 players). Rules: `SHIELD_REGLES.md`. Plan: `SHIELD_WEB_PLAN.md`.
+**Play in the browser: https://shield-game-five.vercel.app** (nothing to install; French by default, English in the top-right corner).
+The free game server sleeps when idle: the first online table of the day can take about a minute to open.
+
+SHIELD is a card-combat and bluff game for 2 to 8 players, played with a 52-card deck plus two jokers
+(two decks from 5 players).
+Each player has two face-up life cards and one face-down shield that even its owner cannot see.
+On your turn you announce an action first, then draw the card that resolves it: attack, charge a hidden card for
+a later attack, or replace your shield or an opponent's. This repository is the web adaptation of a house game:
+the full rules are in [`SHIELD_REGLES.md`](SHIELD_REGLES.md) (section 14 lists the decisions in force).
+
+![Six-player game on desktop](docs/screenshots/table-desktop.jpg)
+
+| Lobby | Phone (portrait) |
+|---|---|
+| ![Lobby](docs/screenshots/lobby.jpg) | <img src="docs/screenshots/table-phone.jpg" alt="Five-player game on a phone" width="260"> |
+
+## What is in it
+
+- **Rules engine** in pure TypeScript (`packages/engine`): deterministic with a seeded RNG, no UI or network code.
+  The same engine runs in the browser for games against the computer and on the server for online tables.
+- **Hidden information handled on the server.** `viewFor(state, player)` redacts what a player may not know
+  (face-down shields, charges); secret cards never leave the server. The bot only sees that public view.
+- **Online tables** (Colyseus): 5-letter table codes, 2 to 8 seats, bots fill empty seats and play for absent people,
+  a reload or a network drop gets the same seat back, late joiners take a seat in the next game, chat.
+- **3D table** with React Three Fiber: cards fly between seats, one impact effect per attack, a portrait layout for phones.
+  Animations run on real time, so a slow device stretches nothing.
+- **Game records** for later reinforcement-learning work: every game with a human player is saved as its seed and list of
+  commands. Online games are recorded by the server; games played in the browser are sent to it and replayed with the
+  engine before they are stored (see [`docs/DATASET.md`](docs/DATASET.md)).
+- **Balance study** by simulation of thousands of bot games (see [`docs/EQUILIBRAGE.md`](docs/EQUILIBRAGE.md)), which chose
+  the current rule variants.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser["Browser (Vercel)"]
+    UI["React UI<br/>lobby, action bar, log"] -->|command| Store["Zustand store<br/>event queue"]
+    Store --> Director["director.ts<br/>events to animations"]
+    Director --> Scene["React Three Fiber<br/>table and cards"]
+    Store -.->|game vs computer| EngineL["@shield/engine"]
+  end
+  subgraph Server["Game server (Render)"]
+    Room["ShieldRoom<br/>one per table"] --> EngineS["@shield/engine<br/>apply, legalCommands, viewFor"]
+    Room --> Bot["chooseBotCommand<br/>bots and absent players"]
+    Api["POST /api/games"] --> Replay["replayRecord"]
+  end
+  Store -->|"WebSocket: command"| Room
+  Room -->|"events + own view + legal moves"| Store
+  Store -.->|finished local game| Api
+  Room --> Blob[("Vercel Blob<br/>game records")]
+  Replay --> Blob
+```
+
+A move follows one path: UI action, then `store.send(cmd)`, then the engine's `apply` (in the browser for local games, on
+the server online), which returns events; the director plays each event as an animation before the new view is shown.
+The UI never decides what is legal: it reads the allowed moves from the engine (`legalCommands`).
 
 ## Run
 
@@ -29,18 +85,24 @@ online game with a mid-game reload, and joker rendering. It renders with SwiftSh
 thresholds, so run it on an otherwise idle machine. To check the deployed site instead:
 `cd apps/web && npx playwright test -c playwright.live.config.ts online`.
 
+GitHub Actions (`.github/workflows/ci.yml`) runs the typecheck, `npm test` and the build on every push to `master`
+and on pull requests.
+
 ## Layout
 
-- `packages/engine` — pure TypeScript rules: setup, legal commands, actions, hidden-information views, bot. No UI/network code.
-- `apps/server` — Colyseus game server: online tables (5-letter codes, 2–8 seats, bots fill empty seats), authoritative engine, per-player views, reconnection.
+- `packages/engine` — pure TypeScript rules: setup, legal commands, actions, hidden-information views, bot, game records.
+- `apps/server` — Colyseus game server: online tables, authoritative engine, per-player views, reconnection, record upload.
 - `apps/web` — React + Vite + React Three Fiber table.
   - `src/game/store.ts` — local game loop (you vs bots), event queue.
   - `src/game/director.ts` — turns engine events into card animations, popups and effects.
   - `src/game/layout.ts` — table/seat geometry for 2–8 players (landscape and portrait).
   - `src/three/*` — 3D scene, cards, table, effects. `src/ui/*` — HUD, lobby, projected labels.
+- `tools/` — card import, dataset download.
 
 ## Design
 
 Figma: https://www.figma.com/design/masO0QdiVxnEvMhdrAxvfy — foundations (colour variables, type), card system (faces, back, value medallion), Seat and Opponent Tile components, desktop 8-player table and phone layout.
 
-Card faces: Adrian Kennard's CC0 SVG deck, recoloured by `tools/import-cards.mjs` (see `CREDITS.md`). The SHIELD back is drawn in code (`apps/web/src/three/textures.ts`).
+Card faces: Adrian Kennard's CC0 SVG deck, recoloured by `tools/import-cards.mjs`. The card back, felt, wood and leather
+are images in `apps/web/public/cards`, with drawn fallbacks in `apps/web/src/three/textures.ts`. Third-party assets and
+their licences are listed in [`CREDITS.md`](CREDITS.md).

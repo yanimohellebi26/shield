@@ -147,10 +147,10 @@ export function CameraRig() {
     let base: THREE.Vector3;
     let look: number;
     if (aspect < 1) {
-      // Phones: a steep view over the arena and your seat; opponent tiles sit at the top.
+      // Phones (portrait): steep overhead view so the vertical table edges stay nearly parallel to the screen.
       const fit = Math.max(1, 0.462 / aspect);
-      base = new THREE.Vector3(0, 27 * fit, 5.2 * fit);
-      look = -2.3;
+      base = new THREE.Vector3(0, 28.2 * fit, 2.6 * fit);
+      look = -2.45;
     } else {
       // Keep the whole oval in frame: wider screens sit lower and closer.
       const fit = aspect >= 1.6 ? 1 : 1.6 / aspect;

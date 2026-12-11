@@ -72,16 +72,16 @@ describe('setup', () => {
     expect(s.players[0]!.shieldRevealed).toBe(false);
   });
 
-  it('supports 2 to 8 players: one deck up to 4, two decks from 5 (52 or 104 − 3n left)', () => {
+  it('supports 2 to 8 players: one deck up to 4, two decks from 5 (54 or 108 − 3n left)', () => {
     for (let n = 2; n <= 8; n++) {
       const players = Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}` }));
       const s = createGame({ players, seed: n });
-      expect(s.deck).toHaveLength((n <= 4 ? 52 : 104) - 3 * n);
+      expect(s.deck).toHaveLength((n <= 4 ? 54 : 108) - 3 * n);
       const ids = [...s.deck, ...s.players.flatMap((p) => [...p.life, p.shield!])].map((c) => c.id);
       expect(new Set(ids).size).toBe(ids.length);
     }
     const players = Array.from({ length: 3 }, (_, i) => ({ id: `p${i}`, name: `P${i}` }));
-    expect(createGame({ players, seed: 1, rules: { decks: 2 } }).deck).toHaveLength(104 - 9);
+    expect(createGame({ players, seed: 1, rules: { decks: 2 } }).deck).toHaveLength(108 - 9);
     expect(() => createGame({ players: [{ id: 'a', name: 'A' }], seed: 1 })).toThrow();
     const nine = Array.from({ length: 9 }, (_, i) => ({ id: `p${i}`, name: `P${i}` }));
     expect(() => createGame({ players: nine, seed: 1 })).toThrow();
@@ -165,8 +165,8 @@ describe('shields', () => {
 });
 
 describe('life replacement on any turn', () => {
-  it('a player under 5 HP may replace their life during someone else\'s turn', () => {
-    const s = game([{}, { hp: 3, life: [1, 2] }, {}], [8]);
+  it.each([2, 3, 4, 5])('a player at %i HP may replace their life during someone else\'s turn', (hp) => {
+    const s = game([{}, { hp }, {}], [8]);
     expect(legalCommands(s, 'p1')).toEqual([{ type: 'lifeSwap' }]);
     expect(legalCommands(s, 'p2')).toEqual([]);
     const { state, events } = apply(s, 'p1', { type: 'lifeSwap' });
@@ -282,19 +282,19 @@ describe('rule variants (balance testing)', () => {
 });
 
 describe('life replacement', () => {
-  it('at 2–4 HP is blind and binding, even if worse', () => {
-    const s = game([{ hp: 4 }, {}], [2]);
+  it.each([2, 3, 4, 5])('at %i HP replacement is blind and binding, even if worse', (hp) => {
+    const s = game([{ hp }, {}], [2]);
     expect(legalCommands(s, 'p0')).toContainEqual({ type: 'lifeSwap' });
     const { state, events } = apply(s, 'p0', { type: 'lifeSwap' });
     expect(state.players[0]!.hp).toBe(2);
     expect(state.players[0]!.lifeSwapUsed).toBe(true);
     expect(state.current).toBe(0); // the normal action still follows
-    expect(events[0]).toMatchObject({ type: 'lifeSwap', hpBefore: 4, hpAfter: 2 });
+    expect(events[0]).toMatchObject({ type: 'lifeSwap', hpBefore: hp, hpAfter: 2 });
     expect(legalCommands(state, 'p0')).not.toContainEqual({ type: 'lifeSwap' });
   });
 
-  it('is not available at 5 HP or more', () => {
-    expect(legalCommands(game([{ hp: 5 }, {}], [2]), 'p0')).not.toContainEqual({ type: 'lifeSwap' });
+  it('is not available above 5 HP', () => {
+    expect(legalCommands(game([{ hp: 6 }, {}], [2]), 'p0')).not.toContainEqual({ type: 'lifeSwap' });
   });
 
   it('at exactly 1 HP shows the card first; accepting sets HP to it', () => {
@@ -318,8 +318,8 @@ describe('life replacement', () => {
     expect(state.discard.map((c) => c.rank)).toEqual([1]);
   });
 
-  it('not at 5 HP or more, and never for the actions of another player\'s turn', () => {
-    const s = game([{}, { hp: 5 }], [2]);
+  it('not above 5 HP, and never for the actions of another player\'s turn', () => {
+    const s = game([{}, { hp: 6 }], [2]);
     expect(() => apply(s, 'p1', { type: 'lifeSwap' })).toThrow();
     expect(() => apply(s, 'p1', charge)).toThrow();
   });
@@ -375,7 +375,7 @@ describe('invariants over random bot games (2–8 players)', () => {
             ...(s.lifeOffer ? [s.lifeOffer] : []),
             ...s.players.flatMap((p) => [...p.life, ...(p.shield ? [p.shield] : []), ...p.charge]),
           ];
-          const total = n <= 4 ? 52 : 104;
+          const total = n <= 4 ? 54 : 108;
           expect(all).toHaveLength(total);
           expect(new Set(all.map((c) => c.id)).size).toBe(total);
 
@@ -403,13 +403,13 @@ describe('invariants over random bot games (2–8 players)', () => {
 });
 
 describe('game records (dataset)', () => {
-  it('a recorded game replays exactly; a tampered one is rejected', () => {
+  it.each([true, false])('a recorded game replays exactly (jokers: %s); tampering is rejected', (jokers) => {
     const players = [
       { id: 'you', name: 'Me', kind: 'human' as const },
       { id: 'b1', name: 'Bot', kind: 'bot' as const },
       { id: 'b2', name: 'Bot 2', kind: 'bot' as const },
     ];
-    let state = createGame({ players, seed: 1234 });
+    let state = createGame({ players, seed: 1234, rules: { jokers } });
     const rec = newRecord('local', state, 1234, players);
     let rnd = 7;
     const random = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
@@ -421,9 +421,89 @@ describe('game records (dataset)', () => {
     }
     rec.finished = true;
     rec.winner = state.winner;
-    const ok = replayRecord(rec);
+    const serialized = JSON.parse(JSON.stringify(rec));
+    if (!jokers) delete serialized.rules.jokers; // old records have no joker option
+    const ok = replayRecord(serialized);
     expect(ok.ok).toBe(true);
     expect(replayRecord({ ...rec, winner: rec.winner === 'you' ? 'b1' : 'you' }).ok).toBe(false);
     expect(replayRecord({ ...rec, seed: 99 }).ok).toBe(false);
+  });
+});
+
+
+describe('alternating jokers', () => {
+  const J = (): Card => ({ ...C(-1), joker: true });
+  it('adds two unique jokers per deck', () => {
+    expect(fullDeck().filter(c => c.joker)).toHaveLength(2);
+    expect(fullDeck(2).filter(c => c.joker)).toHaveLength(4);
+    expect(fullDeck(1, false)).toHaveLength(52);
+  });
+  it('counts dealt life in seat order but leaves starting shields unresolved', () => {
+    const s = createGame({ players: [{ id: 'p0', name: 'A' }, { id: 'p1', name: 'B' }], first: 0,
+      deckTopFirst: [J(), C(3), J(), J(), C(4), J(), C(2)], rules: { secondPlayerHp: 0 } });
+    expect(s.players.map(p => p.hp)).toEqual([23, 4]);
+    expect(s.jokersRevealed).toBe(2);
+    expect(s.players.map(p => p.shield!.rank)).toEqual([-1, -1]);
+    expect(viewFor(s, 'p0').players[0]!.shield).toEqual({ hidden: true });
+    const after = apply(s, 'p0', attack('p1')).state;
+    expect(after.players[1]!.shield!.rank).toBe(20);
+    expect(after.players[0]!.shield!.rank).toBe(-1);
+  });
+  it('reveals attack then charges then shield; resolved shields keep their value', () => {
+    const s = game([{}, { hp: 100 }]);
+    s.deck = [C(1), J()]; s.players[0]!.charge = [J()]; s.players[1]!.shield = J();
+    const first = apply(s, 'p0', attack('p1'));
+    expect(first.events.find(e => e.type === 'attack')).toMatchObject({ card: { rank: 20 }, charge: [{ rank: 0 }], shield: { rank: 20 }, damage: 0 });
+    expect(first.state.jokersRevealed).toBe(3);
+    first.state.current = 0;
+    const next = apply(first.state, 'p0', attack('p1')).state;
+    expect(next.jokersRevealed).toBe(3);
+    expect(next.players[1]!.shield!.rank).toBe(20);
+    expect(s.deck[1]!.rank).toBe(-1); // input state is immutable
+  });
+  it('does not count charging or looking privately at a replacement shield', () => {
+    let s = game([{}, {}]); s.deck = [J(), J()];
+    s = apply(s, 'p0', charge).state;
+    expect(s.jokersRevealed ?? 0).toBe(0);
+    s = apply(s, 'p1', { type: 'act', action: { type: 'shieldSelf' } }).state;
+    expect(s.jokersRevealed ?? 0).toBe(0);
+    expect(viewFor(s, 'p1').players[1]!.shield).toMatchObject({ joker: true, rank: -1 });
+    expect(viewFor(s, 'p0').players[1]!.shield).toEqual({ hidden: true });
+  });
+  it('counts a hidden joker discarded face up and reassigns it after recycling', () => {
+    const s = game([{}, {}], [3]); s.players[0]!.shield = J();
+    const replaced = apply(s, 'p0', { type: 'act', action: { type: 'shieldSelf' } }).state;
+    expect(replaced.discard[0]).toMatchObject({ joker: true, rank: 20 });
+    const hit = apply(replaced, 'p1', attack('p0'));
+    expect(hit.events.find(e => e.type === 'attack')).toMatchObject({ card: { joker: true, rank: 0 }, attack: 0 });
+    expect(hit.state.jokersRevealed).toBe(2);
+    expect(replaced.discard[0]!.rank).toBe(20);
+  });
+  it.each([0, 1])('eliminates a life-swap recipient at zero (seat %i) and ends a duel', (seat) => {
+    const s = game([{ hp: 5 }, { hp: 5 }]); s.deck = [J()]; s.jokersRevealed = 1;
+    const result = apply(s, `p${seat}`, { type: 'lifeSwap' });
+    expect(result.state.players[seat]).toMatchObject({ hp: 0, eliminated: true });
+    expect(result.state.phase).toBe('over');
+    expect(result.state.winner).toBe(`p${1-seat}`);
+    expect(result.events.map(e => e.type)).toEqual(['lifeSwap', 'eliminated', 'gameOver']);
+  });
+  it('keeps the active player after an off-turn elimination with survivors', () => {
+    const s = game([{}, { hp: 5 }, {}]); s.deck = [J()]; s.jokersRevealed = 1;
+    const next = apply(s, 'p1', { type: 'lifeSwap' }).state;
+    expect(next.current).toBe(0); expect(next.phase).toBe('action');
+  });
+  it('advances past the active player if their replacement kills them', () => {
+    const s = game([{ hp: 5 }, {}, {}]); s.deck = [J()]; s.jokersRevealed = 1;
+    const next = apply(s, 'p0', { type: 'lifeSwap' }).state;
+    expect(next.current).toBe(1); expect(next.phase).toBe('action');
+  });
+  it('allows refusing a zero joker at 1 HP, while consuming its place in the sequence', () => {
+    const s = game([{ hp: 1 }, {}]); s.deck = [J()]; s.jokersRevealed = 1;
+    const offer = apply(s, 'p0', { type: 'lifeSwap' }).state;
+    expect(offer.lifeOffer!.rank).toBe(0);
+    const next = apply(offer, 'p0', { type: 'declineLife' }).state;
+    expect(next.players[0]).toMatchObject({ hp: 1, eliminated: false, lifeSwapUsed: true });
+    expect(next.jokersRevealed).toBe(2);
+    expect(apply(offer, 'p0', { type: 'acceptLife' }).state.players[0]!.eliminated).toBe(true);
   });
 });

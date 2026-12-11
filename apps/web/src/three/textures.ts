@@ -14,25 +14,33 @@ const art = new Map<string, HTMLImageElement>();
 
 /** URL of a card's face artwork. */
 export function cardUrl(card: Card): string {
+  if (card.joker) return `${import.meta.env.BASE_URL}cards/joker-${card.rank < 0 ? 'unknown' : card.rank}.svg`;
   return `${import.meta.env.BASE_URL}cards/${RANK_FILE[card.rank] ?? card.rank}${card.suit}.svg`;
 }
 
-/** Loads all 52 faces; call before the first frame. Falls back to drawn faces on failure. */
+/** Loads all 52 faces plus card-back and felt art; call before the first frame. Falls back to drawn faces on failure. */
 export function preloadCardArt(): Promise<void> {
   const loads: Promise<void>[] = [];
+  const loadOne = (key: string, url: string) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+    loads.push(
+      img
+        .decode()
+        .then(() => void art.set(key, img))
+        .catch(() => undefined),
+    );
+  };
   for (const suit of ['S', 'H', 'D', 'C']) {
     for (let rank = 1; rank <= 13; rank++) {
-      const img = new Image();
-      img.decoding = 'async';
-      img.src = `${import.meta.env.BASE_URL}cards/${RANK_FILE[rank] ?? rank}${suit}.svg`;
-      loads.push(
-        img
-          .decode()
-          .then(() => void art.set(`${suit}${rank}`, img))
-          .catch(() => undefined),
-      );
+      loadOne(`${suit}${rank}`, `${import.meta.env.BASE_URL}cards/${RANK_FILE[rank] ?? rank}${suit}.svg`);
     }
   }
+  loadOne('back', `${import.meta.env.BASE_URL}cards/back.jpg`);
+  loadOne('felt', `${import.meta.env.BASE_URL}cards/felt.jpg`);
+  loadOne('walnut', `${import.meta.env.BASE_URL}cards/walnut.jpg`);
+  loadOne('leather', `${import.meta.env.BASE_URL}cards/leather.jpg`);
   return Promise.all(loads).then(() => undefined);
 }
 
@@ -94,7 +102,7 @@ const INK = '#17181f';
 const GOLD = '#b8893a';
 
 export function faceTexture(card: Card): THREE.CanvasTexture {
-  const key = `${card.suit}${card.rank}`;
+  const key = `${card.joker ? 'joker' : card.suit}${card.rank}`;
   const hit = cache.get(key);
   if (hit) return hit;
 
@@ -112,8 +120,8 @@ export function faceTexture(card: Card): THREE.CanvasTexture {
 
   const [c, ctx] = canvas();
   const color = card.suit === 'H' || card.suit === 'D' ? RED : INK;
-  const glyph = SUIT_GLYPH[card.suit];
-  const label = rankLabel(card.rank);
+  const glyph = card.joker ? '' : SUIT_GLYPH[card.suit];
+  const label = card.joker ? (card.rank < 0 ? '?' : String(card.rank)) : rankLabel(card.rank);
 
   const bg = ctx.createLinearGradient(0, 0, W, H);
   bg.addColorStop(0, '#fbf6ea');
@@ -154,7 +162,7 @@ export function faceTexture(card: Card): THREE.CanvasTexture {
   ctx.font = '440px serif';
   ctx.fillText(glyph, cx, cy + 20);
   ctx.globalAlpha = 1;
-  if (card.rank >= 11 || card.rank === 1) {
+  if (card.joker || card.rank >= 11 || card.rank === 1) {
     ctx.font = '800 230px "Alegreya SC", Georgia, serif';
     ctx.fillText(label, cx, cy - 10);
   } else {
@@ -170,7 +178,7 @@ export function faceTexture(card: Card): THREE.CanvasTexture {
   ctx.fill();
   ctx.fillStyle = '#fbf6ea';
   ctx.font = '800 38px Inter, sans-serif';
-  ctx.fillText(`${card.rank}`, cx, H - 139);
+  ctx.fillText(card.joker ? 'JOKER' : `${card.rank}`, cx, H - 139);
 
   const t = toTexture(c);
   cache.set(key, t);
@@ -185,6 +193,15 @@ const BR = 34;
 
 export function backTexture(): THREE.CanvasTexture {
   if (back) return back;
+  const img = art.get('back');
+  if (img) {
+    const [c, ctx] = canvas();
+    rounded(ctx, 0, 0, W, H, R);
+    ctx.clip();
+    ctx.drawImage(img, 0, 0, W, H);
+    back = toTexture(c);
+    return back;
+  }
   const [c, ctx] = canvas();
   // Drawn in a 512-wide design space, scaled to the texture size.
   ctx.scale(W / BW, H / BH);
@@ -247,7 +264,7 @@ export function backTexture(): THREE.CanvasTexture {
   ctx.font = '800 120px "Alegreya SC", Georgia, serif';
   ctx.fillText('S', cx, cy + 12);
   ctx.font = '800 40px "Alegreya SC", Georgia, serif';
-  ctx.fillText('S BH I E L D', cx, BH - 92);
+  ctx.fillText('S  H  I  E  L  D', cx, BH - 92);
 
   back = toTexture(c);
   return back;
@@ -306,25 +323,27 @@ export function matTexture(label: string, tint: string): THREE.CanvasTexture {
     ctx.stroke();
   }
   // Name of the place, with a small role diamond.
-  ctx.font = '800 66px "Alegreya SC", Georgia, serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const text = label.toLowerCase();
-  const tw = ctx.measureText(text).width;
-  const cy = H / 2;
-  const dx = W / 2 - tw / 2 - 16;
-  ctx.fillStyle = tint;
-  ctx.globalAlpha = 0.85;
-  ctx.beginPath();
-  ctx.moveTo(dx, cy - 14);
-  ctx.lineTo(dx + 12, cy);
-  ctx.lineTo(dx, cy + 14);
-  ctx.lineTo(dx - 12, cy);
-  ctx.closePath();
-  ctx.fill();
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = brass + '0.8)';
-  ctx.fillText(text, W / 2 + 14, cy + 2);
+  if (label) {
+    ctx.font = '800 66px "Alegreya SC", Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const text = label.toLowerCase();
+    const tw = ctx.measureText(text).width;
+    const cy = H / 2;
+    const dx = W / 2 - tw / 2 - 16;
+    ctx.fillStyle = tint;
+    ctx.globalAlpha = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(dx, cy - 14);
+    ctx.lineTo(dx + 12, cy);
+    ctx.lineTo(dx, cy + 14);
+    ctx.lineTo(dx - 12, cy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = brass + '0.8)';
+    ctx.fillText(text, W / 2 + 14, cy + 2);
+  }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
@@ -332,19 +351,52 @@ export function matTexture(label: string, tint: string): THREE.CanvasTexture {
   return t;
 }
 
+const feltCache = new Map<boolean, THREE.CanvasTexture>();
+
 /** Felt with a soft vignette and a faint central crest. */
-export function feltTexture(): THREE.CanvasTexture {
+export function feltTexture(portrait = false): THREE.CanvasTexture {
+  const hit = feltCache.get(portrait);
+  if (hit) return hit;
   const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 640;
+  const cw = portrait ? 640 : 1024;
+  const ch = portrait ? 1024 : 640;
+  c.width = cw;
+  c.height = ch;
   const ctx = c.getContext('2d')!;
-  const g = ctx.createRadialGradient(512, 320, 40, 512, 320, 620);
+  const cx = cw / 2;
+  const cy = ch / 2;
+  const feltImg = art.get('felt');
+  if (portrait && feltImg) {
+    // Rich baize wool texture cropped inside its square frame, plus an unstretched central crest.
+    ctx.drawImage(feltImg, 90, 90, 844, 300, 0, 0, cw, ch);
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    ctx.drawImage(feltImg, 260, 260, 504, 504, cx - 150, 390, 300, 300);
+    ctx.restore();
+    const vg = ctx.createRadialGradient(cx, cy, 120, cx, cy, 580);
+    vg.addColorStop(0, 'rgba(31,90,76,0.18)');
+    vg.addColorStop(0.7, 'rgba(12,38,32,0.28)');
+    vg.addColorStop(1, 'rgba(6,18,15,0.65)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.strokeStyle = 'rgba(214,170,90,0.22)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(76, 86, cw - 152, ch - 172, 130);
+    ctx.stroke();
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    feltCache.set(portrait, t);
+    return t;
+  }
+  const g = ctx.createRadialGradient(cx, cy, 40, cx, cy, 620);
   g.addColorStop(0, '#1f5a4c');
   g.addColorStop(0.6, '#123d34');
   g.addColorStop(1, '#0a2420');
   ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 1024, 640);
-  const img = ctx.getImageData(0, 0, 1024, 640);
+  ctx.fillRect(0, 0, cw, ch);
+  const img = ctx.getImageData(0, 0, cw, ch);
   for (let i = 0; i < img.data.length; i += 4) {
     const n = (Math.random() - 0.5) * 14;
     img.data[i] = img.data[i]! + n;
@@ -355,14 +407,14 @@ export function feltTexture(): THREE.CanvasTexture {
   ctx.strokeStyle = 'rgba(214,170,90,0.18)';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.ellipse(512, 320, 230, 140, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy, portrait ? 140 : 230, portrait ? 230 : 140, 0, 0, Math.PI * 2);
   ctx.stroke();
   ctx.beginPath();
-  ctx.ellipse(512, 320, 380, 236, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy, portrait ? 236 : 380, portrait ? 380 : 236, 0, 0, Math.PI * 2);
   ctx.stroke();
   // Embroidered crest, faint, between the deck and the discard pile.
   ctx.save();
-  ctx.translate(512, 300);
+  ctx.translate(cx, portrait ? 520 : 300);
   ctx.globalAlpha = 0.16;
   const sh = (s: number) => {
     ctx.beginPath();
@@ -390,37 +442,72 @@ export function feltTexture(): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
+  feltCache.set(portrait, t);
   return t;
 }
 
-/** Lacquered wood grain for the table rim. */
+let woodCache: THREE.CanvasTexture | null = null;
+
+/** Lacquered wood grain for the table rim (scanned CC0 walnut veneer with procedural fallback). */
 export function woodTexture(): THREE.CanvasTexture {
+  if (woodCache) return woodCache;
   const c = document.createElement('canvas');
   c.width = 1024;
   c.height = 256;
   const ctx = c.getContext('2d')!;
-  const g = ctx.createLinearGradient(0, 0, 0, 256);
-  g.addColorStop(0, '#5a2f17');
-  g.addColorStop(0.5, '#3e1f0e');
-  g.addColorStop(1, '#2a1408');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 1024, 256);
-  for (let i = 0; i < 140; i++) {
-    const y = Math.random() * 256;
-    const amp = 2 + Math.random() * 8;
-    const freq = 0.004 + Math.random() * 0.01;
-    const phase = Math.random() * 10;
-    ctx.strokeStyle = `rgba(${Math.random() < 0.5 ? '20,8,2' : '120,62,28'},${0.08 + Math.random() * 0.18})`;
-    ctx.lineWidth = 0.6 + Math.random() * 2.2;
-    ctx.beginPath();
-    for (let x = 0; x <= 1024; x += 8) ctx.lineTo(x, y + Math.sin(x * freq + phase) * amp + Math.sin(x * freq * 3.1) * amp * 0.3);
-    ctx.stroke();
+  const img = art.get('walnut');
+  if (img) {
+    ctx.drawImage(img, 0, 0, 1024, 256);
+    ctx.fillStyle = 'rgba(38, 16, 6, 0.32)';
+    ctx.fillRect(0, 0, 1024, 256);
+  } else {
+    const g = ctx.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0, '#5a2f17');
+    g.addColorStop(0.5, '#3e1f0e');
+    g.addColorStop(1, '#2a1408');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 1024, 256);
+    for (let i = 0; i < 140; i++) {
+      const y = Math.random() * 256;
+      const amp = 2 + Math.random() * 8;
+      const freq = 0.004 + Math.random() * 0.01;
+      const phase = Math.random() * 10;
+      ctx.strokeStyle = `rgba(${Math.random() < 0.5 ? '20,8,2' : '120,62,28'},${0.08 + Math.random() * 0.18})`;
+      ctx.lineWidth = 0.6 + Math.random() * 2.2;
+      ctx.beginPath();
+      for (let x = 0; x <= 1024; x += 8) ctx.lineTo(x, y + Math.sin(x * freq + phase) * amp + Math.sin(x * freq * 3.1) * amp * 0.3);
+      ctx.stroke();
+    }
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(3, 1);
   t.anisotropy = 8;
+  woodCache = t;
+  return t;
+}
+
+let leatherCache: THREE.CanvasTexture | null = null;
+
+/** Scanned leather grain bump map for the padded table rail. */
+export function leatherTexture(): THREE.CanvasTexture {
+  if (leatherCache) return leatherCache;
+  const img = art.get('leather');
+  if (img) {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 512;
+    c.getContext('2d')!.drawImage(img, 0, 0, 512, 512);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(24, 3);
+    leatherCache = t;
+    return t;
+  }
+  const t = noiseTexture(128, 70);
+  t.repeat.set(40, 4);
+  leatherCache = t;
   return t;
 }
 

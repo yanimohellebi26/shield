@@ -1,11 +1,13 @@
 /** Suits have no game effect in SHIELD; they only exist for presentation. */
 export type Suit = 'S' | 'H' | 'D' | 'C';
 
-/** A physical card. Its value is its rank: Ace = 1 … King = 13. */
+/** A physical card. Its value is its rank: Ace = 1 … King = 13; revealed jokers = 20 or 0. */
 export interface Card {
   id: string;
   suit: Suit;
   rank: number;
+  /** Joker: rank is -1 until revealed, then 20 or 0. */
+  joker?: boolean;
 }
 
 export interface Player {
@@ -47,12 +49,13 @@ export interface RuleOptions {
   secondPlayerCharge: boolean;
   /** In a 2-player game, extra starting HP for the second player (default 3: evens out the first-player edge). */
   secondPlayerHp: number;
-  /** Number of 52-card decks shuffled together; 'auto' = 1 for 2–4 players, 2 for 5–8. */
+  /** Number of decks (52 cards plus 2 jokers by default) shuffled together; 'auto' = 1 for 2–4 players, 2 for 5–8. */
   decks: number | 'auto';
+  jokers: boolean;
 }
 
 /** Standard rules (SHIELD_REGLES.md §14), chosen on 2026-11-08 from the balance study in docs/EQUILIBRAGE.md. */
-export const DEFAULT_RULES: RuleOptions = { maxCharge: Infinity, chargeLoss: 'anyDamage', noAttackFirstTurn: false, secondPlayerCharge: false, secondPlayerHp: 3, decks: 'auto' };
+export const DEFAULT_RULES: RuleOptions = { maxCharge: Infinity, chargeLoss: 'anyDamage', noAttackFirstTurn: false, secondPlayerCharge: false, secondPlayerHp: 3, decks: 'auto', jokers: true };
 
 export interface GameState {
   players: Player[];
@@ -73,6 +76,8 @@ export interface GameState {
   rng: number;
   /** Number of commands applied so far. */
   seq: number;
+  /** Shared count of joker revelations; does not reset on reshuffle. */
+  jokersRevealed?: number;
   /** Rule variants in force; absent means the standard rules. */
   rules?: Partial<RuleOptions>;
 }
@@ -87,7 +92,7 @@ export type Action =
 
 export type Command =
   | { type: 'act'; action: Action }
-  /** Life replacement: start of own turn, before the action, HP 1–4, once per game. */
+  /** Life replacement: on any turn, HP 1–5, once per game. */
   | { type: 'lifeSwap' }
   | { type: 'acceptLife' }
   | { type: 'declineLife' };

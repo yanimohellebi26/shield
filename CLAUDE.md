@@ -57,7 +57,7 @@ The UI reads allowed moves from `store.legal` (engine locally, server online), n
 ## Online table behaviour
 
 - Late joiners wait (`LobbyInfo.waiting`) and get a seat in the next game, even past the host's seat count (max 8).
-- Life replacement is legal on anyone's turn: the server never checks "your turn", the engine (`legalCommands`, `actorOf`) does.
+- Life replacement at 1–5 HP inclusive is legal on anyone's turn: the server never checks "your turn", the engine (`legalCommands`, `actorOf`) does.
 - Seats survive long absences: the browser keeps `{code, key}` in localStorage and rejoins with the same key. `net/guard.ts` swallows spurious `offline` events before the Colyseus SDK sees them.
 - Chat: `chat` messages (text ≤ 140 chars or a reaction key), rate-limited server-side, UI in `ui/Chat.tsx`.
 - Life cards on the table are display cards that always add up to HP (`game/lifeCards.ts`).
@@ -189,3 +189,7 @@ Add every new key to **both** `fr` and `en` (the `en` dictionary is typed agains
 - The Figma plan is **Starter**: MCP tool calls are rate-limited. Batch work into few `use_figma` calls; read with `get_screenshot` sparingly.
 - Card faces in Figma are PNG image fills rendered from the SVGs (Figma's SVG importer breaks the deck's `<symbol>/<use>` structure).
 - When implementing from Figma: map variables with the token table above, reuse existing classes/components, translate texts into `i18n.ts`, and verify at 1600×900 and 390×844 with Playwright screenshots.
+
+## Jokers (12 November 2026)
+
+Two per deck (54 / 108 cards). One global reveal sequence: 20, 0, 20, 0. `Card.joker` distinguishes jokers; `rank: -1` means unresolved and must display as `?`. Hidden charges and shields do not advance the sequence, including a privately inspected shield. Dealt life does. Attack order: drawn card, charges, target shield. Face-up discards and inspected 1 HP offers also count. Resolved values persist until the joker is drawn again; reshuffling does not reset the sequence. A zero life replacement eliminates immediately, including off-turn. Record `rules.jokers` so old datasets without this option replay without jokers.

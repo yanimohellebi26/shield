@@ -301,7 +301,7 @@ function ActionBar() {
     if (shown.phase === 'lifeOffer' && shown.lifeOfferTo === LOCAL_ID) return null;
     const deciding = shown.phase === 'lifeOffer' && shown.lifeOfferTo ? shown.lifeOfferTo : null;
     const who = shown.players.find((p) => p.id === (deciding ?? shown.current))?.name ?? '';
-    // Under 5 HP you may replace your life on anyone's turn.
+    // At 5 HP or less you may replace your life on anyone's turn.
     const canSwap = !busy && queued === 0 && has((c) => c.type === 'lifeSwap');
     return (
       <div className="action-bar waiting">
@@ -378,20 +378,29 @@ function LifeOffer() {
   );
 }
 
-function Log({ open }: { open: boolean }) {
+function Log({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   const log = useGame((s) => s.log);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.scrollTo({ top: ref.current.scrollHeight, behavior: 'smooth' });
   }, [log, open]);
+  const last = log.at(-1);
   return (
-    <div className={`log ${open ? 'open' : 'collapsed'}`} ref={ref} aria-live="polite">
-      {log.map((l) => (
-        <div key={l.id} className={`log-line ${l.tone}`}>
-          {l.text}
-        </div>
-      ))}
-    </div>
+    <>
+      {!open && last && (
+        <button className={`log-ticker ${last.tone}`} onClick={onToggle} title={t('top.log')}>
+          <IconLog />
+          <span>{last.text}</span>
+        </button>
+      )}
+      <div className={`log ${open ? 'open' : 'collapsed'}`} ref={ref} aria-live="polite">
+        {log.map((l) => (
+          <div key={l.id} className={`log-line ${l.tone}`}>
+            {l.text}
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -478,11 +487,15 @@ export function Hud() {
   const shown = useGame((s) => s.shown);
   const back = useGame((s) => s.backToLobby);
   const [modal, setModal] = useState<null | 'rules' | 'settings'>(null);
-  const [logOpen, setLogOpen] = useState(() => window.innerWidth > 760);
+  const [logOpen, setLogOpen] = useState(() => window.innerWidth > 760 && window.innerHeight > 520);
   const sound = useSoundPrefs();
   const netStatus = useGame((s) => s.netStatus);
   const isOnline = useGame((s) => s.mode === 'online');
   const chatOpen = useGame((s) => s.chatOpen);
+  const setChatOpen = useGame((s) => s.setChatOpen);
+  useEffect(() => {
+    if (chatOpen && window.innerWidth <= 760) setLogOpen(false);
+  }, [chatOpen]);
   if (!shown) return null;
   const current = shown.players.find((p) => p.id === shown.current);
   const mine = shown.current === LOCAL_ID && shown.phase !== 'over';
@@ -500,7 +513,17 @@ export function Hud() {
           <button className="icon-btn" onClick={() => setSoundEnabled(!sound.enabled)} title={t('top.sound')} aria-label={t('top.sound')} aria-pressed={sound.enabled}>
             {sound.enabled ? <IconSound /> : <IconMuted />}
           </button>
-          <button className={`icon-btn ${logOpen ? 'on' : ''}`} onClick={() => setLogOpen((o) => !o)} title={t('top.log')} aria-label={t('top.log')} aria-pressed={logOpen}>
+          <button
+            className={`icon-btn ${logOpen ? 'on' : ''}`}
+            onClick={() => {
+              const next = !logOpen;
+              setLogOpen(next);
+              if (next && window.innerWidth <= 760) setChatOpen(false);
+            }}
+            title={t('top.log')}
+            aria-label={t('top.log')}
+            aria-pressed={logOpen}
+          >
             <IconLog />
           </button>
           <button className="icon-btn" onClick={() => setModal('rules')} title={t('top.rules')} aria-label={t('top.rules')}>
@@ -526,7 +549,13 @@ export function Hud() {
       )}
       {isOnline && chatOpen && <ChatPanel />}
       {isOnline && <ChatToast />}
-      <Log open={logOpen} />
+      <Log
+        open={logOpen}
+        onToggle={() => {
+          setLogOpen(true);
+          if (window.innerWidth <= 760) setChatOpen(false);
+        }}
+      />
       <ActionBar />
       <LifeOffer />
       <GameOver />

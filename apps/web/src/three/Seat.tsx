@@ -53,9 +53,9 @@ function SeatRing({ seat, color, active }: { seat: SeatLayout; color: string; ac
   return (
     <mesh
       ref={ref}
-      position={[seat.pos[0], 0.003, seat.pos[2] + (isPortrait() ? 0.15 : 0)]}
+      position={[seat.pos[0] + (isPortrait() ? 0.14 : 0), 0.003, seat.pos[2] + (isPortrait() ? 0.08 : 0)]}
       rotation-x={-Math.PI / 2}
-      scale={isPortrait() ? [seat.scale * 1.58, seat.scale * 0.66, 1] : [seat.scale * 1.75, seat.scale * 0.95, 1]}
+      scale={isPortrait() ? [seat.scale * 1.62, seat.scale * 0.72, 1] : [seat.scale * 1.75, seat.scale * 0.95, 1]}
     >
       <ringGeometry args={[1.12, 1.24, 96]} />
       <meshBasicMaterial color={color} transparent opacity={0} depthWrite={false} />

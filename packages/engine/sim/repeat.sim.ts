@@ -1,23 +1,29 @@
 import { it } from 'vitest';
-import { apply, chooseBotCommand, createGame, legalCommands, viewFor } from '../src';
+import { GAMES, pct, play, print, ratio, SEED } from './measure';
+
+/** Why two decks from 5 players: how many attack and life cards had already been seen face up in the game. */
 it('card repeats', () => {
-  for (const n of [2, 4, 6, 8]) {
-    let draws = 0, repeats = 0, games = 400, reshuffles = 0;
-    for (let g = 0; g < games; g++) {
-      let s = createGame({ players: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: '' })), seed: 7 + g });
-      const seen = new Set<string>(s.players.flatMap((p) => p.life.map((c) => c.id)));
-      for (let k = 0; k < 4000 && s.phase !== 'over'; k++) {
-        const me = s.players[s.current]!.id;
-        const before = s.discard.length + s.deck.length;
-        const out = apply(s, me, chooseBotCommand(viewFor(s, me), legalCommands(s, me)));
-        for (const e of out.events) {
-          if (e.type === 'reshuffle') reshuffles++;
-          const c = e.type === 'attack' ? e.card : e.type === 'lifeSwap' ? e.card : null;
-          if (c) { draws++; if (seen.has(c.id)) repeats++; seen.add(c.id); }
-        }
-        s = out.state;
-      }
+  const lines = [1, 2].map((decks) => {
+    const drawn: number[] = [];
+    const again: number[] = [];
+    for (let g = 0; g < GAMES; g++) {
+      const seen = new Set<string>();
+      let d = 0;
+      let a = 0;
+      play(Array(8).fill('smart'), SEED + g, { decks }, {
+        start: (s) => s.players.forEach((p) => p.life.forEach((c) => seen.add(c.id))),
+        event: (e) => {
+          const c = e.type === 'attack' || e.type === 'lifeSwap' ? e.card : null;
+          if (!c) return;
+          d++;
+          if (seen.has(c.id)) a++;
+          seen.add(c.id);
+        },
+      });
+      drawn.push(d);
+      again.push(a);
     }
-    console.log(`${n}p: face-up cards already seen earlier in the game: ${(100 * repeats / draws).toFixed(1)}% · reshuffles/game ${(reshuffles / games).toFixed(2)}`);
-  }
+    return `${decks} deck(s): ${pct(ratio(again, drawn))}`;
+  });
+  print('8 players, attack and life cards already seen in the game', lines);
 });

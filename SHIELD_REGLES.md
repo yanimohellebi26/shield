@@ -389,10 +389,10 @@ Ce fichier constitue la transcription des règles connues et de leurs limites ac
 | — | Un seul bouclier | Chaque joueur a **un seul bouclier** à la fois, face cachée tant qu'il n'a pas été attaqué, face visible ensuite. |
 | 1–3 | Charge empilée et secrète | Les cartes de charge sont **empilées** en une seule pile. Personne, propriétaire compris, ne connaît la charge avant que son propriétaire frappe. |
 | — | Charge menacée (révisée après l'étude d'équilibrage, `docs/EQUILIBRAGE.md`) | Si un joueur qui a une charge **subit des dégâts** (l'attaque dépasse son bouclier), il **perd toute sa charge** (cartes à la défausse, face visible), quelle que soit sa valeur. Si le bouclier bloque tout (0 dégât), la charge n'est pas menacée. *Règle précédente, abandonnée : perte seulement si l'attaque dépassait la charge ; elle rendait l'accumulation de charges dominante.* |
-| — | Nombre de paquets | **1 paquet de 54 cartes, dont 2 jokers, de 2 à 4 joueurs ; 2 paquets mélangés (108 cartes, dont 4 jokers) de 5 à 8 joueurs.** Avec un seul paquet, à 8 joueurs, 26 % des cartes révélées avaient déjà été vues dans la partie ; avec deux, presque aucune. |
+| — | Nombre de paquets | **1 paquet de 54 cartes, dont 2 jokers, de 2 à 4 joueurs ; 2 paquets mélangés (108 cartes, dont 4 jokers) de 5 à 8 joueurs.** Avec un seul paquet, à 8 joueurs, 25,2 % ± 0,2 des cartes d’attaque et de vie révélées avaient déjà été vues dans la partie ; avec deux, 0,2 %. |
 | — | Qui voit le bouclier (9 novembre 2026) | Le bouclier de départ est **inconnu de tous, propriétaire compris**. Tout bouclier reçu ensuite, qu'on se le donne soi-même ou qu'un autre joueur l'impose, est **vu par son propriétaire seul** (celui qui l'impose ne le voit pas). Il devient visible de tous dès la première attaque. |
 | — | Affichage de la vie (9 novembre 2026) | Les cartes de vie affichées font toujours **exactement** le total des HP (5 HP : 3 + 2, par exemple). Ce sont des cartes d’affichage, pas des cartes de la pioche. |
-| — | Partie à deux joueurs | Le joueur qui joue **en second commence avec 3 HP de plus** (compense l'avantage du premier joueur : 55–57 % de victoires sans bonus, 51–52 % avec). |
+| — | Partie à deux joueurs | Le joueur qui joue **en second commence avec 3 HP de plus** (réduit l'avantage du premier joueur sans l'effacer : entre bots, 59,8 % ± 1,0 de victoires sans bonus, 54,4 % ± 1,0 avec ; voir `docs/EQUILIBRAGE.md`). |
 
 ### 14.2 Valeurs par défaut proposées (modifiables)
 

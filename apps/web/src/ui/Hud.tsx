@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cardLabel, MAX_PLAYERS, MIN_PLAYERS, type Card, type Command } from '@shield/engine';
 import { online } from '../net/online';
+import { wakeServer } from '../net/server';
 import { seatLayouts } from '../game/layout';
 import { LOCAL_ID, useGame } from '../game/store';
 import { cardUrl } from '../three/textures';
@@ -8,7 +9,7 @@ import { play, setSoundEnabled, useSoundPrefs } from '../audio/sound';
 import { setLang, t } from './i18n';
 import { RulesList, RulesModal, SettingsModal } from './Modals';
 import { ChatButton, ChatPanel, ChatToast } from './Chat';
-import { useLang } from './prefs';
+import { setRecording, useLang, useRecording } from './prefs';
 import { IconAttack, IconCharge, IconLeave, IconLifeSwap, IconLog, IconMuted, IconSound, IconNewShield, IconPlayers, IconRules, IconSettings, IconSwapShield, IconWait, IconWinner } from './icons';
 
 const FAN: Card[] = [
@@ -62,6 +63,24 @@ function SeatPicker({ count, onChange, disabledBelow = MIN_PLAYERS }: { count: n
   );
 }
 
+/** Says that games are recorded and lets the player refuse; the choice is remembered. */
+function RecordChoice() {
+  const ok = useRecording();
+  return (
+    <label className="record-choice">
+      <input
+        type="checkbox"
+        checked={ok}
+        onChange={(e) => {
+          setRecording(e.target.checked);
+          online.setRecording(e.target.checked);
+        }}
+      />
+      <span>{t('lobby.record')}</span>
+    </label>
+  );
+}
+
 function Fan() {
   return (
     <div className="lobby-fan" aria-hidden>
@@ -87,6 +106,7 @@ export function Lobby() {
   const start = useGame((s) => s.start);
   const netStatus = useGame((s) => s.netStatus);
   const netError = useGame((s) => s.netError);
+  const waking = useGame((s) => s.serverWaking);
   const [mode, setMode] = useState<'local' | 'online'>('local');
   const [count, setCount] = useState(6);
   const [name, setName] = useRememberedName();
@@ -108,7 +128,7 @@ export function Lobby() {
           <button role="tab" aria-selected={mode === 'local'} className={mode === 'local' ? 'on' : ''} onClick={() => setMode('local')}>
             {t('lobby.tabLocal')}
           </button>
-          <button role="tab" aria-selected={mode === 'online'} className={mode === 'online' ? 'on' : ''} onClick={() => setMode('online')}>
+          <button role="tab" aria-selected={mode === 'online'} className={mode === 'online' ? 'on' : ''} onClick={() => (setMode('online'), void wakeServer())}>
             {t('lobby.tabOnline')}
           </button>
         </div>
@@ -147,9 +167,16 @@ export function Lobby() {
                 {t('lobby.join')}
               </button>
             </div>
+            {waking && (
+              <div className="field-note" role="status">
+                <IconWait />
+                {t(busy ? 'net.wakingTable' : 'net.waking')}
+              </div>
+            )}
             {netStatus === 'error' && <div className="net-error">{t('net.error', { detail: netError ?? '' })}</div>}
           </>
         )}
+        <RecordChoice />
         <button className="ghost" onClick={() => setRules(true)}>
           <IconRules />
           {t('lobby.rules')}
@@ -222,6 +249,10 @@ export function WaitingRoom() {
             {t('room.waitHost')}
           </div>
         )}
+        <div>
+          <RecordChoice />
+          <div className="field-note record-note">{t(table.recorded ? 'room.recorded' : 'room.notRecorded')}</div>
+        </div>
         <ChatPanel embedded />
         <button className="ghost" onClick={back}>
           <IconLeave />

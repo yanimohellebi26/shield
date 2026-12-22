@@ -28,7 +28,8 @@ the full rules are in [`SHIELD_REGLES.md`](SHIELD_REGLES.md) (section 14 lists t
   Animations run on real time, so a slow device stretches nothing.
 - **Game records** for later reinforcement-learning work: every game with a human player is saved as its seed and list of
   commands. Online games are recorded by the server; games played in the browser are sent to it and replayed with the
-  engine before they are stored (see [`docs/DATASET.md`](docs/DATASET.md)).
+  engine before they are stored. Names are never stored, the lobby says that games are recorded, and one refusal at a
+  table is enough to keep nothing (see [`docs/DATASET.md`](docs/DATASET.md)).
 - **Balance study** by simulation of thousands of bot games (see [`docs/EQUILIBRAGE.md`](docs/EQUILIBRAGE.md)), which chose
   the current rule variants.
 
@@ -81,7 +82,7 @@ npm run balance -w @shield/engine   # balance simulations, see docs/EQUILIBRAGE.
 ```
 
 `npm run e2e` covers: no-stall robustness (8 players on desktop, 4× slower CPU, phone), render budget, a two-browser
-online game with a mid-game reload, and joker rendering. It renders with SwiftShader (no GPU) and uses timing
+online game with a mid-game reload, the lobby (server wake-up, refusing the recording), and joker rendering. It renders with SwiftShader (no GPU) and uses timing
 thresholds, so run it on an otherwise idle machine. To check the deployed site instead:
 `cd apps/web && npx playwright test -c playwright.live.config.ts online`.
 

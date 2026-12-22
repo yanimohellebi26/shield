@@ -9,6 +9,7 @@ import { Scene } from './three/Scene';
 import { preloadCardArt } from './three/textures';
 import { Hud, Lobby, WaitingRoom } from './ui/Hud';
 import { online } from './net/online';
+import { wakeServer } from './net/server';
 import { Overlay } from './ui/Overlay';
 import './styles.css';
 import { getLang } from './ui/i18n';
@@ -21,6 +22,8 @@ gsap.ticker.lagSmoothing(0);
 document.documentElement.lang = getLang();
 // A reloaded tab goes back to the online table it was sitting at.
 void online.resume();
+// The free game server sleeps when idle: wake it now, so it is ready if an online table is wanted.
+void wakeServer();
 // Browsers start audio only after a user gesture.
 for (const ev of ['pointerdown', 'keydown'] as const) window.addEventListener(ev, unlockAudio, { passive: true });
 

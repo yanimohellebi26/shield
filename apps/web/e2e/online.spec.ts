@@ -3,6 +3,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 /**
  * Two people at one online table (plus a bot): create, join by code, play to the end.
  * The guest reloads mid-game and must get their seat back.
+ * Both refuse the recording: scripted moves must not join the dataset (this also runs on the live site).
  */
 async function player(browser: Browser, name: string): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 }, locale: 'fr-FR' });
@@ -13,13 +14,18 @@ async function player(browser: Browser, name: string): Promise<Page> {
   await page.goto('/?speed=2.5');
   await page.click('.tabs button >> nth=1');
   await page.fill('.field input >> nth=0', name);
+  await page.uncheck('.record-choice input');
   return page;
 }
 
-/** Plays one move if it's this player's turn: alternate charge and attack. */
-async function step(page: Page, n: number) {
+/** Plays one move if it's this player's turn: each player alternates charge and attack. */
+const played = new Map<Page, number>();
+async function step(page: Page) {
   if (await page.locator('.offer-panel').count()) return page.click('.offer-panel .primary');
   if (!(await page.locator('.act.attack').count())) return;
+  // Counted per player: a shared counter had one player only charging, and the game could go on forever.
+  const n = played.get(page) ?? 0;
+  played.set(page, n + 1);
   if (n % 2 === 0) return page.keyboard.press('c');
   await page.keyboard.press('a');
   await page.waitForTimeout(60);
@@ -39,6 +45,8 @@ test('two players finish an online game; a reload keeps the seat', async ({ brow
   await expect(host.locator('.room-players li', { hasText: 'Ben' })).toBeVisible();
   await expect(guest.locator('.room-card .primary')).toHaveCount(0); // only the host can start
 
+  await expect(host.locator('.record-note')).toContainText('ne sont pas enregistrées');
+
   await host.click('.room-card .primary.big');
   await expect(host.locator('.seat-badge')).toHaveCount(3, { timeout: 20_000 });
   await expect(guest.locator('.seat-badge')).toHaveCount(3, { timeout: 20_000 });
@@ -50,8 +58,9 @@ test('two players finish an online game; a reload keeps the seat', async ({ brow
     const overHost = await host.locator('.gameover-card').count();
     const overGuest = await guest.locator('.gameover-card').count();
     if (overHost && overGuest) break;
-    await step(host, moves++);
-    await step(guest, moves++);
+    await step(host);
+    await step(guest);
+    moves += 2;
     if (!reloaded && moves > 6) {
       reloaded = true;
       await guest.reload();

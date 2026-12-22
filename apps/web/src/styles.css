@@ -379,6 +379,25 @@ kbd {
   width: 18px;
   height: 18px;
 }
+.record-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.record-choice input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--gold);
+}
+.record-note {
+  margin-top: 6px;
+  text-align: center;
+}
 .lang-switch {
   position: absolute;
   top: calc(env(safe-area-inset-top, 0px) + 14px);

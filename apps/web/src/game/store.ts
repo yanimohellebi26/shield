@@ -18,6 +18,7 @@ import {
 import type { Vec3 } from './layout';
 import type { ChatMessage, LobbyInfo } from '../net/online';
 import { t, tYou } from '../ui/i18n';
+import { recordingAllowed } from '../ui/prefs';
 
 export const LOCAL_ID = 'you';
 
@@ -137,6 +138,8 @@ interface Store {
   table: LobbyInfo | null;
   netStatus: NetStatus;
   netError: string | null;
+  /** The game server is starting (it sleeps when idle): about a minute. */
+  serverWaking: boolean;
   /** What the table currently shows: lags behind `game` while animations play. */
   shown: GameView | null;
   queue: { events: UiEvent[]; view: GameView }[];
@@ -230,6 +233,7 @@ export const useGame = create<Store>((set, get) => ({
   table: null,
   netStatus: 'idle',
   netError: null,
+  serverWaking: false,
   shown: null,
   queue: [],
   busy: false,
@@ -253,11 +257,16 @@ export const useGame = create<Store>((set, get) => ({
 
   start(count, name) {
     clearTimeout(botTimer);
+    if (get().netStatus === 'connecting') {
+      // Tired of waiting for an online table: drop that attempt.
+      void import('../net/online').then(({ online }) => online.leave());
+      set({ netStatus: 'idle' });
+    }
     const bots = [...BOT_NAMES].sort(() => Math.random() - 0.5).slice(0, count - 1);
     const players = [{ id: LOCAL_ID, name: name.trim() || t('lobby.namePlaceholder') }, ...bots.map((b, i) => ({ id: `bot${i}`, name: b }))];
     const seed = (Math.random() * 2 ** 32) >>> 0;
     const game = createGame({ players, seed });
-    record = AUTOPLAY ? null : newRecord('local', game, seed, players.map((p) => ({ ...p, kind: p.id === LOCAL_ID ? ('human' as const) : ('bot' as const) })));
+    record = AUTOPLAY || !recordingAllowed() ? null : newRecord('local', game, seed, players.map((p) => ({ ...p, kind: p.id === LOCAL_ID ? ('human' as const) : ('bot' as const) })));
     set({ ...openingState(viewFor(game, LOCAL_ID)), mode: 'local', game, legal: legalCommands(game, LOCAL_ID) });
     setTimeout(() => void pump(), 350);
   },

@@ -3,7 +3,8 @@ import { getLang, onLangChange } from './i18n';
 
 /**
  * Player preferences kept in this browser: reduced motion (no shake, flash, slow motion or
- * camera lean). Defaults to the operating system's "reduce motion" setting.
+ * camera lean), which defaults to the operating system's "reduce motion" setting, and whether
+ * games may be recorded (docs/DATASET.md), which the lobby announces and lets people refuse.
  */
 export type Motion = 'full' | 'reduced';
 
@@ -48,4 +49,30 @@ export function useMotion(): Motion {
 /** Re-renders the component when the interface language changes. */
 export function useLang() {
   return useSyncExternalStore(onLangChange, getLang);
+}
+
+let recording = (() => {
+  try {
+    return localStorage.getItem('shield.record') !== 'no';
+  } catch {
+    // The choice could not be remembered, so a past refusal may be unknown: don't record.
+    return false;
+  }
+})();
+
+/** May this browser's games be recorded? */
+export const recordingAllowed = () => recording;
+
+export function setRecording(ok: boolean) {
+  recording = ok;
+  try {
+    localStorage.setItem('shield.record', ok ? 'yes' : 'no');
+  } catch {
+    // Not persisted; still applies now.
+  }
+  listeners.forEach((f) => f());
+}
+
+export function useRecording(): boolean {
+  return useSyncExternalStore(onMotionChange, recordingAllowed);
 }

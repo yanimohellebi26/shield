@@ -1,6 +1,8 @@
-# Keeps the free Render game server awake (it sleeps after 15 min without traffic).
-# Runs every 10 min and pings every 4 min for 20 min, so runs overlap and GitHub's
-# cron delays never leave a 15-minute gap.
+# Pings the free Render game server, which sleeps after 15 min without traffic.
+# This does NOT keep it awake all day: the cron asks for a run every 10 min, but GitHub delays
+# or skips most of them (100 runs in 837 h: median gap 7.7 h, longest 26.4 h). Each run keeps the
+# server up for about 20 min, plus the 15 min before it sleeps. The lobby wakes the server itself
+# (wakeServer in apps/web/src/net/server.ts).
 name: Keep game server awake
 
 on:

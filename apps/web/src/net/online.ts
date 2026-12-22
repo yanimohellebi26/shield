@@ -2,7 +2,9 @@ import { Client, type Room } from '@colyseus/sdk';
 import type { Command, GameEvent, GameView } from '@shield/engine';
 import { useGame } from '../game/store';
 import { lastOffline } from './guard';
-import { serverUrl } from './server';
+import { serverUrl, wakeServer } from './server';
+import { t } from '../ui/i18n';
+import { recordingAllowed } from '../ui/prefs';
 
 /**
  * Connection to the SHIELD game server (apps/server). The server is authoritative; this module
@@ -23,6 +25,8 @@ export interface LobbyInfo {
   isHost: boolean;
   /** Joined during a game: plays from the next one. */
   waiting: boolean;
+  /** Games at this table are recorded; one refusal turns it off for everyone. */
+  recorded: boolean;
   players: { name: string; you: boolean; host: boolean; connected: boolean; waiting: boolean }[];
 }
 
@@ -48,6 +52,8 @@ let client: Client | null = null;
 let room: Room | null = null;
 /** True while we are deliberately leaving (no rejoin attempt). */
 let leaving = false;
+/** Changes when a connection attempt is started or abandoned, so a late answer is ignored. */
+let attempt = 0;
 
 function getClient() {
   client ??= new Client(serverUrl());
@@ -129,11 +135,19 @@ function attach(r: Room, name: string, key: string) {
 }
 
 async function connect(open: () => Promise<Room>, name: string, key: string) {
+  const mine = ++attempt;
   useGame.setState({ netStatus: 'connecting', netError: null });
   leaving = false;
   try {
-    attach(await open(), name, key);
+    // A sleeping server takes about a minute: wait for it, then open the table without another click.
+    if (!(await wakeServer(true))) throw new Error(t('net.noServer'));
+    if (mine !== attempt) return;
+    const r = await open();
+    // Meanwhile the person started a game against the computer.
+    if (mine !== attempt) return void r.leave(true);
+    attach(r, name, key);
   } catch (err) {
+    if (mine !== attempt) return;
     const message = err instanceof Error ? err.message : String(err);
     useGame.setState({ netStatus: 'error', netError: message });
     throw err;
@@ -145,7 +159,7 @@ async function rejoin(): Promise<boolean> {
   const seat = readSeat();
   if (!seat) return false;
   try {
-    await connect(() => getClient().joinById(seat.code, { name: seat.name, key: seat.key }), seat.name, seat.key);
+    await connect(() => getClient().joinById(seat.code, { name: seat.name, key: seat.key, record: recordingAllowed() }), seat.name, seat.key);
     return true;
   } catch {
     forget();
@@ -165,11 +179,11 @@ if (typeof addEventListener === 'function') {
 export const online = {
   create(name: string, seats: number) {
     const key = newKey();
-    return connect(() => getClient().create('shield', { name, seats, key }), name, key);
+    return connect(() => getClient().create('shield', { name, seats, key, record: recordingAllowed() }), name, key);
   },
   join(code: string, name: string) {
     const key = newKey();
-    return connect(() => getClient().joinById(code.trim().toUpperCase(), { name, key }), name, key);
+    return connect(() => getClient().joinById(code.trim().toUpperCase(), { name, key, record: recordingAllowed() }), name, key);
   },
   /** After a page reload (or coming back later), return to the table this browser was sitting at. */
   async resume(): Promise<boolean> {
@@ -188,10 +202,12 @@ export const online = {
   send: (cmd: Command) => room?.send('cmd', cmd),
   chat: (msg: { text?: string; reaction?: string }) => room?.send('chat', msg),
   setSeats: (n: number) => room?.send('seats', n),
+  setRecording: (ok: boolean) => room?.send('record', ok),
   start: () => room?.send('start'),
   rematch: () => room?.send('rematch'),
   async leave() {
     leaving = true;
+    attempt++;
     forget();
     const r = room;
     room = null;

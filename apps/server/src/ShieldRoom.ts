@@ -25,7 +25,7 @@ import { saveRecord } from './records';
  *
  * Messages to clients:  'lobby' (table setup), 'start' / 'update' / 'resume' (game), 'chat', 'error'.
  * Messages from clients: 'seats' and 'start' and 'rematch' (host only), 'cmd' (a game command),
- * 'chat' (a short message or a reaction).
+ * 'chat' (a short message or a reaction), 'record' (accept or refuse the recording of games).
  *
  * People may join a table in progress: they wait (and can chat) until the game ends, then take
  * part in the next one, even if that means more seats than the host chose (up to 8).
@@ -44,6 +44,10 @@ const timeScale = () => Number(process.env.SHIELD_TIME_SCALE ?? 1);
 interface Human {
   sessionId: string;
   name: string;
+  /** Arrival number at this table: what the logs show instead of the name. */
+  no: number;
+  /** Agrees to have games recorded (the lobby says so and lets people refuse). No answer = no. */
+  record: boolean;
   connected: boolean;
   /** When the connection dropped (for the log). */
   droppedAt?: number;
@@ -66,6 +70,8 @@ export interface LobbyMessage {
   isHost: boolean;
   /** You joined during a game and will play in the next one. */
   waiting: boolean;
+  /** False as soon as one person at the table refuses to have games recorded. */
+  recorded: boolean;
   players: { name: string; you: boolean; host: boolean; connected: boolean; waiting: boolean }[];
 }
 
@@ -151,6 +157,7 @@ export class ShieldRoom extends Room {
   maxClients = MAX_PLAYERS;
 
   private humans: Human[] = [];
+  private arrivals = 0;
   private seats = 4;
   private game: GameState | null = null;
   private record: GameRecord | null = null;
@@ -174,10 +181,16 @@ export class ShieldRoom extends Room {
       if (this.isHost(client) && this.game?.phase === 'over') this.startGame();
     });
     this.onMessage('cmd', (client, cmd: unknown) => this.onCommand(client, cmd));
+    this.onMessage('record', (client, ok: unknown) => {
+      const h = this.human(client.sessionId);
+      if (!h || typeof ok !== 'boolean') return;
+      this.setRecord(h, ok);
+      this.sendLobby();
+    });
     this.onMessage('chat', (client, msg: unknown) => this.onChat(client, msg));
   }
 
-  onJoin(client: Client, options: { name?: string; key?: string }) {
+  onJoin(client: Client, options: { name?: string; key?: string; record?: boolean }) {
     const key = typeof options?.key === 'string' && options.key.length >= 8 ? options.key.slice(0, 64) : undefined;
     // Coming back with the same seat key (phone woke up, tab reopened): give the seat back.
     const back = key ? this.humans.find((h) => h.key === key) : undefined;
@@ -185,7 +198,8 @@ export class ShieldRoom extends Room {
       const wasAbsent = !back.connected;
       back.sessionId = client.sessionId;
       back.connected = true;
-      this.log(`rejoin ${back.name}${wasAbsent ? '' : ' (replaces an open session)'}`);
+      if (typeof options.record === 'boolean') this.setRecord(back, options.record);
+      this.log(`rejoin #${back.no}${wasAbsent ? '' : ' (replaces an open session)'}`);
       this.sendLobby();
       if (this.game && back.playerId) client.send('resume', this.payloadFor(back.playerId, []));
       if (this.game && this.actingHuman() === back) this.scheduleNext();
@@ -193,11 +207,11 @@ export class ShieldRoom extends Room {
     }
     if (this.present().length >= MAX_PLAYERS) throw new Error('This table is full.');
     const name = String(options?.name ?? '').trim().slice(0, 16) || `Joueur ${this.humans.length + 1}`;
-    this.humans.push({ sessionId: client.sessionId, name, connected: true, key });
+    this.humans.push({ sessionId: client.sessionId, name, no: ++this.arrivals, record: options?.record === true, connected: true, key });
     // Before a game the table grows with its guests; during one, newcomers wait for the next.
     if (!this.game && this.humans.length > this.seats) this.seats = this.humans.length;
     if (this.present().length >= MAX_PLAYERS) void this.lock();
-    this.log(`join ${name}${this.game && this.game.phase !== 'over' ? ' (waits for the next game)' : ''}`);
+    this.log(`join #${this.arrivals}${this.game && this.game.phase !== 'over' ? ' (waits for the next game)' : ''}`);
     this.sendLobby();
     // Someone arriving after the end sees the final table until the rematch.
   }
@@ -207,7 +221,7 @@ export class ShieldRoom extends Room {
     if (!h) return;
     h.connected = false;
     h.droppedAt = Date.now();
-    this.log(`drop ${h.name} code=${code ?? '?'}`);
+    this.log(`drop #${h.no} code=${code ?? '?'}`);
     this.sendLobby();
     if (this.game && this.actingHuman() === h) this.scheduleNext(ABSENT_TURN_MS);
     try {
@@ -221,7 +235,7 @@ export class ShieldRoom extends Room {
     const h = this.human(client.sessionId);
     if (!h) return;
     h.connected = true;
-    this.log(`reconnect ${h.name} after ${h.droppedAt ? ((Date.now() - h.droppedAt) / 1000).toFixed(1) : '?'}s`);
+    this.log(`reconnect #${h.no} after ${h.droppedAt ? ((Date.now() - h.droppedAt) / 1000).toFixed(1) : '?'}s`);
     this.sendLobby();
     if (this.game && h.playerId) client.send('resume', this.payloadFor(h.playerId, []));
     if (this.game && this.actingHuman() === h) this.scheduleNext();
@@ -230,7 +244,7 @@ export class ShieldRoom extends Room {
   onLeave(client: Client, code?: number) {
     const h = this.human(client.sessionId);
     if (!h) return;
-    this.log(`leave ${h.name} code=${code ?? '?'}`);
+    this.log(`leave #${h.no} code=${code ?? '?'}`);
     if (!this.game || !h.playerId || this.game.phase === 'over') {
       // Not in a running game: free the seat. The next player becomes host.
       this.humans = this.humans.filter((x) => x !== h);
@@ -271,7 +285,8 @@ export class ShieldRoom extends Room {
     });
     const seed = (Math.random() * 2 ** 32) >>> 0;
     this.game = createGame({ players, seed });
-    this.record = newRecord('online', this.game, seed, players);
+    // One refusal is enough: the table is shared, so nothing of this game is kept.
+    this.record = this.isRecorded() ? newRecord('online', this.game, seed, players) : null;
     this.startedAt = Date.now();
     if (this.present().length >= MAX_PLAYERS) void this.lock();
     else void this.unlock();
@@ -360,7 +375,17 @@ export class ShieldRoom extends Room {
 
   // ------------------------------------------------------------------ helpers
 
-  /** One line per connection event, readable in the Render logs. Silent in tests. */
+  /** A refusal during a game also discards what was recorded of it so far. */
+  private setRecord(h: Human, ok: boolean) {
+    h.record = ok;
+    if (!ok && h.playerId) this.record = null;
+  }
+
+  private isRecorded() {
+    return this.present().every((h) => h.record);
+  }
+
+  /** One line per connection event, readable in the Render logs, without names. Silent in tests. */
   private log(msg: string) {
     if (process.env.VITEST) return;
     console.log(`[${this.roomId}] ${msg}`);
@@ -382,6 +407,7 @@ export class ShieldRoom extends Room {
         started: !!this.game,
         isHost: h === host,
         waiting: this.isWaiting(h),
+        recorded: this.isRecorded(),
         players: this.present().map((x) => ({ name: x.name, you: x === h, host: x === host, connected: x.connected, waiting: this.isWaiting(x) })),
       };
       c.send('lobby', msg);

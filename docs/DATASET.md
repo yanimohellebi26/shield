@@ -1,11 +1,20 @@
 # Jeu de données des parties (pour l'apprentissage par renforcement)
 
-Chaque partie jouée par au moins un humain est enregistrée :
+Chaque partie jouée par au moins un humain est enregistrée, sauf refus :
 
 - **en ligne** : par le serveur, à la fin de la partie (ou à la fermeture de la table si elle n'est pas finie) ;
 - **contre l'ordinateur** : le navigateur envoie la partie au serveur à la fin. Le serveur la **rejoue avec le moteur** avant de l'accepter, donc une partie truquée est refusée.
 
 Les parties lancées avec `?autoplay` (tests) ne sont pas enregistrées.
+
+## Noms et refus
+
+- **Aucun nom n'est stocké.** Les noms saisis sont remplacés par `p0`, `p1`… avant l'envoi, puis de nouveau par le serveur, qui ne garde que les champs du format. Ils n'apparaissent pas non plus dans les journaux du serveur.
+- **Le salon prévient les joueurs** par une case cochée d'avance, « Enregistrer mes parties, sans mon nom, pour étudier le jeu et entraîner une IA ». La décocher suffit à refuser ; le choix est retenu par le navigateur.
+- **En ligne, un seul refus suffit** pour que rien ne soit gardé de la table. Une page ancienne, qui n'affiche pas la case, compte comme un refus. Un refus en cours de partie efface ce qui était enregistré.
+- Le test Playwright en ligne, qui peut viser la production, refuse l'enregistrement.
+
+Les fichiers créés avant le 22 décembre 2026 peuvent contenir les noms saisis.
 
 ## Où sont les fichiers
 
@@ -30,7 +39,7 @@ Le jeton se trouve sur Vercel : *Storage → shield-games → .env.local*.
   "source": "online",                 // ou "local"
   "startedAt": "…", "endedAt": "…",
   "seed": 123456789,                   // graine du moteur : la partie est reproductible
-  "players": [{ "id": "p0", "name": "Yani", "kind": "human" }, { "id": "p1", "name": "Aria", "kind": "bot" }],
+  "players": [{ "id": "p0", "name": "p0", "kind": "human" }, { "id": "p1", "name": "p1", "kind": "bot" }],
   "moves": [
     { "player": "p0", "cmd": { "type": "act", "action": { "type": "charge" } }, "by": "human", "ms": 5120 },
     { "player": "p1", "cmd": { "type": "act", "action": { "type": "attack", "target": "p0" } }, "by": "bot", "ms": 9800 }
@@ -64,6 +73,8 @@ function* transitions(rec: GameRecord) {
 ```
 
 La récompense finale vaut par exemple +1 pour `winner`, -1 pour les autres. `replayRecord(rec)` vérifie qu'un fichier se rejoue sans erreur.
+
+Le serveur refuse (400) un envoi dont un champ n'a pas la forme attendue (`apps/server/src/parseRecord.ts`) : dates ISO strictes, joueurs, règles connues, `by` cohérent avec `kind`, 2 000 coups au plus.
 
 ### Jokers (12 novembre 2026)
 

@@ -17,6 +17,7 @@ export interface GameRecord {
   endedAt: string | null;
   seed: number;
   rules?: Partial<RuleOptions>;
+  /** `name` is always p0, p1… in seat order: the names people type are never stored. */
   players: { id: string; name: string; kind: 'human' | 'bot' }[];
   /**
    * Every command in order. `by`: 'human' (a person chose it), 'bot' (a computer seat),
@@ -28,6 +29,11 @@ export interface GameRecord {
   finished: boolean;
 }
 
+/** Replaces every name by its seat number. The engine never uses names, so replay is unaffected. */
+export function withoutNames(players: GameRecord['players']): GameRecord['players'] {
+  return players.map(({ id, kind }, i) => ({ id, name: `p${i}`, kind }));
+}
+
 export function newRecord(source: GameRecord['source'], state: GameState, seed: number, players: GameRecord['players']): GameRecord {
   return {
     v: 1,
@@ -37,7 +43,7 @@ export function newRecord(source: GameRecord['source'], state: GameState, seed: 
     endedAt: null,
     seed,
     rules: { ...state.rules, jokers: rulesOf(state).jokers },
-    players,
+    players: withoutNames(players),
     moves: [],
     winner: null,
     finished: false,

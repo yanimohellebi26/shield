@@ -23,10 +23,10 @@ import {
   type SeatLayout,
   type Vec3,
 } from './layout';
-import { play, thud, whoosh } from '../audio/sound';
+import { play, thud, whoosh, type Sound } from '../audio/sound';
 import { late, move, pace, stage } from '../three/stage';
 import { reducedMotion } from '../ui/prefs';
-import { WEAPONS, weaponFor } from './arsenal';
+import { WEAPONS, weaponFor, type WeaponKind } from './arsenal';
 import { t, tYou } from '../ui/i18n';
 import { LOCAL_ID, nextId, useGame, type Clash, type FlyerSpec, type LogLine, type Overrides, type UiEvent, type Wreck } from './store';
 
@@ -141,6 +141,9 @@ function wreck(w: Omit<Wreck, 'id'>) {
 }
 
 const seatIndex = (id: string) => Math.max(0, get().shown!.players.findIndex((p) => p.id === id));
+
+/** Sound of each weapon on a shield. */
+const BLOW: Record<WeaponKind, Sound> = { dagger: 'sword', sword: 'sword', axe: 'axe', mace: 'hammer', hammer: 'hammer' };
 
 /** A resting shield jumps and turns once around: its owner has just changed it. */
 async function hop(id: string) {
@@ -300,6 +303,7 @@ export async function animateEvent(e: UiEvent, after?: GameView): Promise<void> 
 
     case 'turnStart': {
       useGame.setState({ focus: e.player });
+      if (e.player === LOCAL_ID) play('turn', { volume: 0.8 });
       await wait(160);
       return;
     }
@@ -512,6 +516,7 @@ export async function animateEvent(e: UiEvent, after?: GameView): Promise<void> 
         ),
         (async () => {
           await wait(190);
+          play('forge', { volume: 0.55, x: forge[0], rate: 1.12 - W.weight * 0.3 });
           burst(forge, '#ffb067', 0.55 + W.weight * 0.5);
           await move(w, { scale: 1, heat: 0.12, ease: 'back.out(1.7)' }, 0.34 * q);
         })(),
@@ -525,7 +530,8 @@ export async function animateEvent(e: UiEvent, after?: GameView): Promise<void> 
       const hit = { x: guard[0] - dx * reach, z: guard[2] - dz * reach, y: W.swing ? 0.75 * G : 0.78 * G, pitch: W.swing ? 1.45 : 1.53 };
       const back = W.swing ? 0.5 : 1.5;
       await move(w, { x: hit.x - dx * back, y: hit.y + (W.swing ? 0.25 : 0.35), z: hit.z - dz * back, pitch: W.swing ? -0.35 : 1.42, heat: 0, ease: 'power2.out' }, (0.2 + W.weight * 0.16) * q);
-      whoosh(W.weight);
+      if (W.weight < 0.5) play('swing', { volume: 0.6, x: guard[0], rate: 1.1 - W.weight * 0.4 });
+      else whoosh(W.weight);
       await move(w, { ...hit, ease: 'power4.in' }, (W.swing ? 0.24 : 0.17) * q);
 
       // 5. Contact. A hidden shield is still a secret here: metal grinds while the card turns.
@@ -536,8 +542,8 @@ export async function animateEvent(e: UiEvent, after?: GameView): Promise<void> 
         return move(g, { x: guard[0] + dx * 0.22, z: guard[2] + dz * 0.22, pitch: lean - 0.3, ease: 'power3.out' }, 0.09 * q);
       };
       burst(contact, '#ffd9a0', 0.5 + W.weight * 0.4);
-      play('block', { volume: 0.55 + W.weight * 0.3 });
-      thud(W.weight);
+      play(BLOW[kind], { volume: 0.7 + W.weight * 0.3, x: guard[0], rate: kind === 'dagger' ? 1.2 : 1 });
+      thud(W.weight * 0.7);
       await jolt();
       // The owner may already see a shield they chose themselves: no flip for them.
       let revealedAt: Vec3 | null = null;
@@ -582,7 +588,7 @@ export async function animateEvent(e: UiEvent, after?: GameView): Promise<void> 
       let settle: Promise<unknown>;
       if (e.damage === 0) {
         burst(contact, '#8fc4ff', 1.15);
-        play('block', { volume: 0.95 });
+        play('guard', { volume: 0.9, x: guard[0] });
         g.flash = 1;
         settle = Promise.all([
           move(g, { x: guard[0] - dx * 0.3, z: guard[2] - dz * 0.3, pitch: lean + 0.05, flash: 0, ease: 'back.out(2.4)' }, 0.32 * q),
@@ -592,9 +598,8 @@ export async function animateEvent(e: UiEvent, after?: GameView): Promise<void> 
         const power = Math.min(1, 0.35 + e.damage / 16);
         useGame.setState((s) => ({ shake: s.shake + Math.min(1, 0.35 + e.damage / 14) }));
         wreck({ pos: contact, seat: seatIndex(e.target), whole: false, power, dir: [dx, dz], scale: G });
-        play('break', { volume: 0.45 + power * 0.4 });
-        play('hit', { volume: Math.min(1, 0.6 + e.damage / 20) });
-        thud(0.5 + power * 0.5);
+        play('shatter', { volume: 0.5 + power * 0.45, x: guard[0], rate: 1.1 - power * 0.2 });
+        thud(0.3 + power * 0.5);
         settle = Promise.all([
           move(g, { x: guard[0] + dx * 0.55, z: guard[2] + dz * 0.55, pitch: lean * 0.7 - 0.85, roll: (dx > 0 ? -1 : 1) * 0.5, ease: 'power3.out' }, 0.3 * q),
           (async () => {
@@ -687,9 +692,8 @@ export async function animateEvent(e: UiEvent, after?: GameView): Promise<void> 
       const at = seat.tile ? duelPoints(S.get(LOCAL_ID)!, seat).guard : shieldRest(seat);
       wreck({ pos: lift(at, 0.7), seat: seatIndex(e.player), whole: true, power: 1, dir: [0, 0], scale: seat.tile ? 1.4 : shieldRestScale(seat) * 1.25 });
       burst(at, '#ff4b3a', 1.7);
-      play('break');
-      thud(1);
-      play('bell', { volume: 0.75 });
+      play('fall', { x: at[0] });
+      thud(0.8);
       useGame.setState((s) => ({ shake: s.shake + 0.6 }));
       ov((o) => {
         o.hideLife[e.player] = true;
@@ -832,8 +836,8 @@ export async function animateEvent(e: UiEvent, after?: GameView): Promise<void> 
       log(tYou('log.win', you(e.winner), { name: nm(e.winner) }), 'life');
       const seat = S.get(e.winner)!;
       burst(seat.pos, '#f2d38f', 1.6);
-      play('bell');
-      play('fan', { delay: 0.25 });
+      play('win');
+      play('fan', { delay: 0.35, volume: 0.6 });
       useGame.setState({ focus: e.winner });
       await wait(1400);
       return;

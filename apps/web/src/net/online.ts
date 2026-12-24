@@ -27,6 +27,10 @@ export interface LobbyInfo {
   waiting: boolean;
   /** Games at this table are recorded; one refusal turns it off for everyone. */
   recorded: boolean;
+  /** Quick-play table: no host, reactions only, games start by themselves. */
+  open?: boolean;
+  /** Milliseconds before an open table starts its next game. */
+  startsIn?: number | null;
   players: { name: string; you: boolean; host: boolean; connected: boolean; waiting: boolean }[];
 }
 
@@ -101,6 +105,7 @@ function attach(r: Room, name: string, key: string) {
   r.onMessage('start', (p: Payload) => store().onOnlineStart(p.view, p.legal));
   r.onMessage('update', (p: Payload) => store().onOnlineUpdate(p.events, p.view, p.legal));
   r.onMessage('resume', (p: Payload) => store().onOnlineResume(p.view, p.legal));
+  r.onMessage('clock', (m: { player: string; ms: number }) => useGame.setState({ clock: { player: m.player, until: performance.now() + m.ms } }));
   r.onMessage('chat', (m: ChatMessage) => store().onChat(m));
   r.onMessage('error', (e: { message: string }) => console.warn('server:', e.message));
   // Keep retrying for as long as the server holds the seat (120 s), at most 2 s apart.
@@ -124,6 +129,8 @@ function attach(r: Room, name: string, key: string) {
     if (leaving || code === 4000) {
       forget();
       useGame.setState({ netStatus: 'idle' });
+      // Away for a whole game at an open table: the server freed the seat.
+      if (!leaving) store().backToLobby();
       return;
     }
     // Reconnection given up (or the server restarted): try to take the seat back.
@@ -180,6 +187,11 @@ export const online = {
   create(name: string, seats: number) {
     const key = newKey();
     return connect(() => getClient().create('shield', { name, seats, key, record: recordingAllowed() }), name, key);
+  },
+  /** Sits at an open table with whoever is there, or opens one. */
+  quick(name: string) {
+    const key = newKey();
+    return connect(() => getClient().joinOrCreate('open', { name, key, record: recordingAllowed() }), name, key);
   },
   join(code: string, name: string) {
     const key = newKey();

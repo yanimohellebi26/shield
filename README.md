@@ -37,6 +37,12 @@ the full rules are in [`SHIELD_REGLES.md`](SHIELD_REGLES.md) (section 14 lists t
   commands. Online games are recorded by the server; games played in the browser are sent to it and replayed with the
   engine before they are stored. Names are never stored, the lobby says that games are recorded, and one refusal at a
   table is enough to keep nothing (see [`docs/DATASET.md`](docs/DATASET.md)).
+- **Quick game**: strangers share an open table of 4 that starts by itself within 20 seconds, with bots in the empty seats.
+  A running game is closed to newcomers, turns are shorter, and players only exchange ready-made reactions.
+- **Guided first game**: short tips about what is on the table, in place of a rules page. It never blocks a move.
+- **Three computer levels** that see the same public view. Win rate of one hard bot against three normal ones: 37.5 %
+  (25 % by chance, 4,000 simulated games); against one normal bot, 53.9 %.
+- **Invitation links** (`?table=ABCDE`), a visible turn clock, results kept in the browser, installable on a phone.
 - **Balance study** by simulation of thousands of bot games (see [`docs/EQUILIBRAGE.md`](docs/EQUILIBRAGE.md)), which chose
   the current rule variants.
 

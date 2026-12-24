@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useMemo, useEffect, useRef } from 'react';
 import { useFrame, useLoader } from '@react-three/fiber';
 import * as THREE from 'three';
 import { isPortrait, seatLayouts, type SeatLayout } from '../game/layout';
@@ -6,6 +6,83 @@ import { LOCAL_ID, useGame } from '../game/store';
 import { reducedMotion } from '../ui/prefs';
 import { Optional } from './Arms';
 import { stage } from './stage';
+
+/**
+ * Whose turn it is, told by light: a lamp above the table swings to the player, the room
+ * falls back a little (Lights in Scene.tsx reads `turnLight.on`), their cards rise (Seat.tsx)
+ * and a frame of molten gold runs around them (SeatMark).
+ */
+export const turnLight = { on: 0 };
+
+export function TurnLamp() {
+  const lamp = useRef<THREE.SpotLight>(null);
+  const target = useMemo(() => new THREE.Object3D(), []);
+  const at = useRef<{ x: number; z: number } | null>(null);
+  useFrame((_, dt) => {
+    if (!lamp.current) return;
+    const { focus, shown, dealing, targeting } = useGame.getState();
+    const i = shown ? shown.players.findIndex((p) => p.id === focus && !p.eliminated) : -1;
+    const seat = i < 0 ? null : seatLayouts(shown!.players.length, Math.max(0, shown!.players.findIndex((p) => p.id === LOCAL_ID)))[i];
+    // On a phone, opponents are drawn as tiles over the table: only the local seat has cards to light.
+    const lit = !!seat && !seat.tile && !dealing && !targeting;
+    turnLight.on += ((lit ? 1 : 0) - turnLight.on) * (1 - Math.exp(-dt * 5));
+    if (seat && lit) {
+      const ease = reducedMotion() || !at.current ? 1 : 1 - Math.exp(-dt * 6);
+      at.current ??= { x: seat.pos[0], z: seat.pos[2] };
+      at.current.x += (seat.pos[0] - at.current.x) * ease;
+      at.current.z += (seat.pos[2] - at.current.z) * ease;
+    }
+    if (at.current) {
+      target.position.set(at.current.x, 0, at.current.z);
+      lamp.current.position.set(at.current.x * 0.55, 8, at.current.z * 0.55 + 0.6);
+    }
+    lamp.current.intensity = turnLight.on * (1 - stage.dim) * (isPortrait() ? 58 : 52);
+  });
+  return (
+    <>
+      <primitive object={target} />
+      <spotLight ref={lamp} target={target} intensity={0} angle={0.4} penumbra={1} decay={1.6} color="#ffe3b3" />
+    </>
+  );
+}
+
+export type MarkKind = 'turn' | 'attack' | 'shield';
+const TINT: Record<Exclude<MarkKind, 'turn'>, string> = { attack: '#ff3a24', shield: '#3f8dff' };
+
+/** A possible target: coloured light soaking into the cloth under the cards. Drawn under their frame. */
+export function TargetGlow({ seat, kind, aimed }: { seat: SeatLayout; kind: 'attack' | 'shield'; aimed: boolean }) {
+  const mat = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        uniforms: { uColor: { value: new THREE.Color(TINT[kind]) }, uPower: { value: 0 } },
+        vertexShader: 'varying vec2 vP; void main(){ vP = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: `
+          varying vec2 vP; uniform vec3 uColor; uniform float uPower;
+          void main() {
+            float d = length(max(abs(vP) - vec2(0.42, 0.2), 0.0) / vec2(0.58, 0.8));
+            float a = pow(clamp(1.0 - d, 0.0, 1.0), 2.2);
+            gl_FragColor = vec4(uColor, a * uPower);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    [kind],
+  );
+  useEffect(() => () => mat.dispose(), [mat]);
+  useFrame(({ clock }, dt) => {
+    const breathe = reducedMotion() ? 0 : Math.sin(clock.elapsedTime * 5) * 0.06;
+    const goal = aimed ? 0.62 + breathe : 0.2;
+    mat.uniforms.uPower!.value += (goal - mat.uniforms.uPower!.value) * (1 - Math.exp(-dt * 12));
+  });
+  return (
+    <mesh position={[seat.pos[0], 0.003, seat.pos[2]]} rotation-x={-Math.PI / 2} scale={seat.scale} material={mat}>
+      <planeGeometry args={[5.4, 2.9]} />
+    </mesh>
+  );
+}
 
 /** Molten-gold noise, baked with FastNoise Lite (tools/noise/bake.mjs). */
 function useNoise() {
@@ -84,7 +161,6 @@ const emberFragment = `
     #include <colorspace_fragment>
   }`;
 
-export type MarkKind = 'turn' | 'attack' | 'shield';
 const METAL: Record<MarkKind, [string, string]> = {
   turn: ['#b98a3c', '#ffd98c'],
   attack: ['#a8281c', '#ff7a4a'],
@@ -163,64 +239,5 @@ export function SeatMark(props: { seat: SeatLayout; kind: MarkKind; aimed: boole
     <Optional>
       <Frame key={props.kind} {...props} />
     </Optional>
-  );
-}
-
-// The inner oval printed on the cloth (textures.ts, feltTexture).
-const TRACK: [number, number] = [4.22, 2.49];
-const trackFragment = `
-  varying vec2 vP;
-  uniform float uFrom, uSweep, uT;
-  uniform vec2 uTrack;
-  void main() {
-    vec2 q = vP / uTrack;
-    float r = (length(q) - 1.0) * mix(uTrack.y, uTrack.x, abs(normalize(q).x));
-    float a = mod(atan(-q.y, q.x) - uFrom, 6.28318) / uSweep;
-    float head = uT * 1.35;
-    float tail = head - a;
-    float on = step(0.0, tail) * step(a, 1.0) * exp(-tail * 6.0);
-    float core = smoothstep(0.035, 0.0, abs(r));
-    float halo = exp(-abs(r) * 9.0) * 0.35;
-    gl_FragColor = vec4(mix(vec3(0.95, 0.55, 0.18), vec3(1.0, 0.9, 0.65), core) * (1.0 + core), (core + halo) * on);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-  }`;
-
-/** The turn travels: a spark runs along the oval from the previous player to the next one. */
-export function TurnSpark() {
-  const focus = useGame((s) => s.focus);
-  const shown = useGame((s) => s.shown);
-  const portrait = useGame((s) => s.portrait);
-  const previous = useRef<string | null>(null);
-  const mesh = useRef<THREE.Mesh>(null);
-  const u = useMemo(() => ({ uFrom: { value: 0 }, uSweep: { value: 1 }, uT: { value: 2 }, uTrack: { value: new THREE.Vector2(...TRACK) } }), []);
-  const spark = useMemo(
-    () => new THREE.ShaderMaterial({ uniforms: u, vertexShader: vertex, fragmentShader: trackFragment, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
-    [u],
-  );
-  useEffect(() => () => spark.dispose(), [spark]);
-  useEffect(() => {
-    const from = previous.current;
-    previous.current = focus;
-    if (!shown || !from || !focus || from === focus || portrait || reducedMotion()) return;
-    const n = shown.players.length;
-    const layouts = seatLayouts(n, Math.max(0, shown.players.findIndex((p) => p.id === LOCAL_ID)));
-    const at = (id: string) => {
-      const l = layouts[shown.players.findIndex((p) => p.id === id)];
-      return l ? Math.atan2(l.pos[2] / TRACK[1], l.pos[0] / TRACK[0]) : 0;
-    };
-    u.uFrom.value = at(from);
-    u.uSweep.value = (((at(focus) - at(from)) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) || Math.PI * 2;
-    u.uT.value = 0;
-  }, [focus]); // eslint-disable-line react-hooks/exhaustive-deps
-  useFrame((_, dt) => {
-    if (!mesh.current) return;
-    u.uT.value = Math.min(2, u.uT.value + dt / 0.65);
-    mesh.current.visible = u.uT.value < 1.6;
-  });
-  return (
-    <mesh ref={mesh} visible={false} position-y={0.005} rotation-x={-Math.PI / 2} material={spark}>
-      <planeGeometry args={[TRACK[0] * 2 + 1, TRACK[1] * 2 + 1]} />
-    </mesh>
   );
 }

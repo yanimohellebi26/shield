@@ -11,7 +11,7 @@ let server: ReturnType<typeof defineServer>;
 
 beforeAll(async () => {
   process.env.SHIELD_TIME_SCALE = '0.005';
-  server = defineServer({ transport: new WebSocketTransport(), rooms: { shield: defineRoom(ShieldRoom) } });
+  server = defineServer({ transport: new WebSocketTransport(), rooms: { shield: defineRoom(ShieldRoom), open: defineRoom(ShieldRoom, { open: true }) } });
   await server.listen(PORT);
 });
 afterAll(async () => {
@@ -40,6 +40,42 @@ function autoplay(room: Room, log: { updates: number; gameOver: boolean; views: 
   });
   room.onMessage('error', (e: { message: string }) => log.errors.push(e.message));
 }
+
+describe('quick play', () => {
+  it('seats strangers together, starts by itself, keeps newcomers out of a running game, and only relays reactions', async () => {
+    const quick = (name: string) => new Client(`ws://localhost:${PORT}`).joinOrCreate('open', { name });
+    const a = await quick('Ana');
+    const b = await quick('Ben');
+    expect(b.roomId).toBe(a.roomId);
+    const la = { updates: 0, gameOver: false, views: [] as GameView[], errors: [] as string[] };
+    const lb = { updates: 0, gameOver: false, views: [] as GameView[], errors: [] as string[] };
+    const chats: { text?: string; reaction?: string }[] = [];
+    const lobbies: LobbyMessage[] = [];
+    const clocks: { player: string; ms: number }[] = [];
+    a.onMessage('lobby', (m: LobbyMessage) => lobbies.push(m));
+    a.onMessage('clock', (m: { player: string; ms: number }) => clocks.push(m));
+    a.onMessage('chat', (m: { text?: string; reaction?: string }) => chats.push(m));
+    b.onMessage('lobby', () => undefined);
+    b.onMessage('clock', () => undefined);
+    b.onMessage('chat', () => undefined);
+    b.send('chat', { text: 'hello' });
+    b.send('chat', { reaction: 'gg' });
+    autoplay(a, la);
+    autoplay(b, lb);
+    // Nobody presses "start".
+    await waitFor(() => la.views.length > 0, 10_000);
+    expect(la.views[0]!.players).toHaveLength(4);
+    const c = await quick('Cleo');
+    expect(c.roomId).not.toBe(a.roomId);
+    await c.leave();
+    await waitFor(() => la.gameOver && lb.gameOver, 60_000);
+    expect(chats).toEqual([expect.objectContaining({ reaction: 'gg' })]);
+    expect(clocks.length).toBeGreaterThan(0);
+    await waitFor(() => lobbies.some((l) => l.open && l.started && l.startsIn !== null), 10_000);
+    await a.leave();
+    await b.leave();
+  }, 90_000);
+});
 
 describe('online table', () => {
   it('two players and a bot play a full game; each sees only their own view', async () => {

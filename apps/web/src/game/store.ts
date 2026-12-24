@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { addResult, botLevel } from '../ui/profile';
 import {
   actorOf,
   apply,
@@ -8,6 +9,7 @@ import {
   legalCommands,
   newRecord,
   viewFor,
+  type BotLevel,
   type Card,
   type Command,
   type GameEvent,
@@ -199,7 +201,12 @@ interface Store {
   /** Mirrors layout orientation so the scene re-renders when it flips. */
   portrait: boolean;
 
-  start: (players: number, name: string) => void;
+  /** The guided first game is on (ui/Coach.tsx). */
+  coach: boolean;
+  /** Who has to act online, and until when (performance.now()). */
+  clock: { player: string; until: number } | null;
+
+  start: (players: number, name: string, coach?: boolean) => void;
   backToLobby: () => void;
   /** Plays a command; `actor` is the local player unless a local bot is playing. */
   send: (cmd: Command, actor?: string) => void;
@@ -222,6 +229,8 @@ interface Store {
 let botTimer: ReturnType<typeof setTimeout> | undefined;
 /** The local game being recorded for the dataset (docs/DATASET.md). */
 let record: GameRecord | null = null;
+/** Strength of the computer in the current local game. */
+let level: BotLevel = 'normal';
 
 /** Dev/test switches from the URL: ?autoplay (your seat plays itself), ?speed=4. */
 const params = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
@@ -293,12 +302,14 @@ export const useGame = create<Store>((set, get) => ({
   ov: noOverrides(),
   log: [],
   focus: null,
+  coach: false,
+  clock: null,
   portrait: false,
   chat: [],
   chatUnread: 0,
   chatOpen: false,
 
-  start(count, name) {
+  start(count, name, coach = false) {
     clearTimeout(botTimer);
     if (get().netStatus === 'connecting') {
       // Tired of waiting for an online table: drop that attempt.
@@ -307,10 +318,17 @@ export const useGame = create<Store>((set, get) => ({
     }
     const bots = [...BOT_NAMES].sort(() => Math.random() - 0.5).slice(0, count - 1);
     const players = [{ id: LOCAL_ID, name: name.trim() || t('lobby.namePlaceholder') }, ...bots.map((b, i) => ({ id: `bot${i}`, name: b }))];
-    const seed = (Math.random() * 2 ** 32) >>> 0;
-    const game = createGame({ players, seed });
+    let seed = 0;
+    let game: GameState;
+    // The guided game opens on the player's own turn.
+    do {
+      seed = (Math.random() * 2 ** 32) >>> 0;
+      game = createGame({ players, seed });
+    } while (coach && game.players[game.current]!.id !== LOCAL_ID);
+    level = coach ? 'easy' : botLevel();
     record = AUTOPLAY || !recordingAllowed() ? null : newRecord('local', game, seed, players.map((p) => ({ ...p, kind: p.id === LOCAL_ID ? ('human' as const) : ('bot' as const) })));
-    set({ ...openingState(viewFor(game, LOCAL_ID)), mode: 'local', game, legal: legalCommands(game, LOCAL_ID) });
+    if (record && level !== 'normal') record.level = level;
+    set({ ...openingState(viewFor(game, LOCAL_ID)), coach, mode: 'local', game, legal: legalCommands(game, LOCAL_ID) });
     setTimeout(() => void pump(), 350);
   },
 
@@ -319,7 +337,7 @@ export const useGame = create<Store>((set, get) => ({
     clearTimeout(botTimer);
     generation++;
     if (get().mode === 'online') void import('../net/online').then(({ online }) => online.leave());
-    set({ screen: 'lobby', mode: 'local', game: null, shown: null, table: null, legal: [], queue: [], busy: false, flyers: {}, popups: [], bursts: [], wrecks: [], clash: null, aim: null, dealing: false, chat: [], chatUnread: 0, chatOpen: false, netStatus: 'idle' });
+    set({ screen: 'lobby', coach: false, clock: null, mode: 'local', game: null, shown: null, table: null, legal: [], queue: [], busy: false, flyers: {}, popups: [], bursts: [], wrecks: [], clash: null, aim: null, dealing: false, chat: [], chatUnread: 0, chatOpen: false, netStatus: 'idle' });
   },
 
   send(cmd, actor = LOCAL_ID) {
@@ -365,12 +383,12 @@ export const useGame = create<Store>((set, get) => ({
 
   onOnlineStart(view, legal) {
     clearTimeout(botTimer);
-    set({ ...openingState(view), mode: 'online', game: null, legal });
+    set({ ...openingState(view), coach: false, clock: null, mode: 'online', game: null, legal });
     setTimeout(() => void pump(), 350);
   },
 
   onOnlineUpdate(events, view, legal) {
-    set((s) => ({ legal, stats: tally(s.stats, events), queue: [...s.queue, { events, view }] }));
+    set((s) => ({ legal, clock: null, stats: tally(s.stats, events), queue: [...s.queue, { events, view }] }));
     void pump();
   },
 
@@ -427,6 +445,7 @@ async function pump() {
   const wasMine = useGame.getState().shown?.current === LOCAL_ID && useGame.getState().shown?.phase === 'action' && !useGame.getState().dealing;
   useGame.setState({ shown: next!.view, ov: noOverrides(), busy: false, dealing: false });
   const v = next!.view;
+  if (v.phase === 'over' && !AUTOPLAY) addResult(v.winner === LOCAL_ID);
   if (v.current === LOCAL_ID && v.phase === 'action' && !wasMine && !AUTOPLAY) useGame.setState((s) => ({ yourTurn: s.yourTurn + 1 }));
   if (useGame.getState().queue.length) void pump();
   else scheduleBot();
@@ -444,7 +463,7 @@ function scheduleBot() {
     const g = useGame.getState().game;
     if (!g || g !== game) return;
     const legal = legalCommands(g, who);
-    useGame.getState().send(chooseBotCommand(viewFor(g, who), legal), who);
+    useGame.getState().send(chooseBotCommand(viewFor(g, who), legal, Math.random, level), who);
   }, 650 / speed);
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { cardLabel, MAX_PLAYERS, MIN_PLAYERS, type Card, type Command } from '@shield/engine';
+import { BOT_LEVELS, cardLabel, MAX_PLAYERS, MIN_PLAYERS, type Card, type Command } from '@shield/engine';
 import { online } from '../net/online';
 import { wakeServer } from '../net/server';
 import { seatLayouts } from '../game/layout';
@@ -7,8 +7,10 @@ import { LOCAL_ID, useGame } from '../game/store';
 import { cardUrl } from '../three/textures';
 import { play, setSoundEnabled, useSoundPrefs } from '../audio/sound';
 import { setLang, t } from './i18n';
-import { RulesList, RulesModal, SettingsModal } from './Modals';
+import { Modal, RulesList, RulesModal, SettingsModal } from './Modals';
 import { ChatButton, ChatPanel, ChatToast } from './Chat';
+import { setBotLevel, useBotLevel, useResults } from './profile';
+import { Coach } from './Coach';
 import { setRecording, useLang, useRecording } from './prefs';
 import { IconAttack, IconCharge, IconLeave, IconLifeSwap, IconLog, IconMuted, IconSound, IconNewShield, IconPlayers, IconRules, IconSettings, IconSwapShield, IconWait, IconWinner } from './icons';
 
@@ -101,20 +103,82 @@ function Fan() {
   );
 }
 
+/** Table code carried by an invitation link (?table=ABCDE). */
+const invited = (() => {
+  const c = new URLSearchParams(location.search).get('table')?.toUpperCase() ?? '';
+  return /^[A-Z]{5}$/.test(c) ? c : '';
+})();
+const inviteUrl = (code: string) => `${location.origin}${location.pathname}?table=${code}`;
+
+function LevelPicker() {
+  const level = useBotLevel();
+  return (
+    <div className="field">
+      <span>{t('level.title')}</span>
+      <div className="segmented levels" role="radiogroup" aria-label={t('level.title')}>
+        {BOT_LEVELS.map((l) => (
+          <button key={l} role="radio" aria-checked={l === level} className={l === level ? 'on' : ''} onClick={() => setBotLevel(l)}>
+            {t(`level.${l}`)}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ResultsLine() {
+  const r = useResults();
+  if (r.games === 0) return null;
+  return (
+    <div className="results">
+      <IconWinner />
+      {t(r.wins === 1 ? 'results.one' : 'results.many', { wins: r.wins, games: r.games })}
+      {r.streak > 1 && <b>{t('results.streak', { n: r.streak })}</b>}
+    </div>
+  );
+}
+
+/** Seconds left before `until` (performance.now()), refreshed while it is shown. */
+function useSeconds(until: number | null): number | null {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (until === null) return;
+    const id = setInterval(() => tick((n) => n + 1), 250);
+    return () => clearInterval(id);
+  }, [until]);
+  return until === null ? null : Math.max(0, Math.ceil((until - performance.now()) / 1000));
+}
+
+/** Open tables: when the next game starts. */
+function useNextGame(): number | null {
+  const table = useGame((s) => s.table);
+  const until = useMemo(() => (table?.open && table.startsIn != null ? performance.now() + table.startsIn : null), [table]);
+  return useSeconds(until);
+}
+
 export function Lobby() {
   useLang();
   const start = useGame((s) => s.start);
   const netStatus = useGame((s) => s.netStatus);
   const netError = useGame((s) => s.netError);
   const waking = useGame((s) => s.serverWaking);
-  const [mode, setMode] = useState<'local' | 'online'>('local');
-  const [count, setCount] = useState(6);
+  const [mode, setMode] = useState<'local' | 'online'>(invited ? 'online' : 'local');
+  const [count, setCount] = useState(4);
   const [name, setName] = useRememberedName();
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(invited);
+  const results = useResults();
   const [rules, setRules] = useState(false);
   const busy = netStatus === 'connecting';
 
   const createOnline = () => void online.create(name, count).catch(() => undefined);
+  // Someone who has never finished a game here sees it first; afterwards it moves to the bottom.
+  const learn = (
+    <button className={`ghost learn ${results.games === 0 ? 'new' : ''}`} onClick={() => start(3, name, true)}>
+      {t('lobby.learn')}
+      <small>{t('lobby.learnNote')}</small>
+    </button>
+  );
+  const quick = () => void online.quick(name).catch(() => undefined);
   const joinOnline = () => code.trim().length === 5 && void online.join(code, name).catch(() => undefined);
 
   return (
@@ -124,6 +188,7 @@ export function Lobby() {
         <Fan />
         <div className="logo">SHIELD</div>
         <p className="tagline">{t('app.tagline')}</p>
+        <ResultsLine />
         <div className="segmented tabs" role="tablist">
           <button role="tab" aria-selected={mode === 'local'} className={mode === 'local' ? 'on' : ''} onClick={() => setMode('local')}>
             {t('lobby.tabLocal')}
@@ -136,6 +201,16 @@ export function Lobby() {
           <span>{t('lobby.name')}</span>
           <input value={name} maxLength={16} placeholder={t('lobby.namePlaceholder')} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && mode === 'local' && start(count, name)} />
         </label>
+        {mode === 'local' && results.games === 0 && learn}
+        {mode === 'online' && (
+          <div className="quick-box">
+            <button className="primary quick" onClick={quick} disabled={busy}>
+              {busy ? t('net.connecting') : t('lobby.quick')}
+            </button>
+            <div className="field-note">{t('lobby.quickNote')}</div>
+            <div className="or">{t('lobby.friends')}</div>
+          </div>
+        )}
         <div className="field">
           <span>{t('lobby.players')}</span>
           <SeatPicker count={count} onChange={setCount} />
@@ -145,13 +220,17 @@ export function Lobby() {
           </div>
         </div>
         {mode === 'local' ? (
-          <button className="primary big" onClick={() => start(count, name)} autoFocus>
-            {t('lobby.start')}
-          </button>
+          <>
+            <LevelPicker />
+            <button className="primary big" onClick={() => start(count, name)} autoFocus>
+              {t('lobby.start')}
+            </button>
+            {results.games > 0 && learn}
+          </>
         ) : (
           <>
-            <button className="primary big" onClick={createOnline} disabled={busy}>
-              {busy ? t('net.connecting') : t('lobby.create')}
+            <button className="primary big create" onClick={createOnline} disabled={busy}>
+              {t('lobby.create')}
             </button>
             <div className="join-row">
               <input
@@ -193,7 +272,17 @@ export function WaitingRoom() {
   const table = useGame((s) => s.table);
   const back = useGame((s) => s.backToLobby);
   const [copied, setCopied] = useState(false);
+  const nextIn = useNextGame();
+  const [linked, setLinked] = useState(false);
   if (!table) return null;
+  const invite = () => {
+    const url = inviteUrl(table.code);
+    if (navigator.share) return void navigator.share({ title: 'SHIELD', text: t('room.inviteText'), url }).catch(() => undefined);
+    void navigator.clipboard?.writeText(url).then(() => {
+      setLinked(true);
+      setTimeout(() => setLinked(false), 1800);
+    });
+  };
   const humans = table.players.length;
   const copy = () => {
     void navigator.clipboard?.writeText(table.code).then(() => {
@@ -204,7 +293,7 @@ export function WaitingRoom() {
   return (
     <div className="lobby">
       <div className="lobby-card room-card">
-        <div className="room-title">{table.waiting ? t('room.waitingTitle') : t('room.title')}</div>
+        <div className="room-title">{table.waiting ? t('room.waitingTitle') : t(table.open ? 'room.openTitle' : 'room.title')}</div>
         {table.waiting && (
           <div className="field-note">
             <IconWait />
@@ -215,6 +304,10 @@ export function WaitingRoom() {
         <button className="room-code" onClick={copy} title={t('room.copy')}>
           {table.code}
           <small>{copied ? t('room.copied') : t('room.copy')}</small>
+        </button>
+        <button className="ghost" onClick={invite}>
+          <IconPlayers />
+          {linked ? t('room.linkCopied') : t('room.invite')}
         </button>
         <ul className="room-players">
           {table.players.map((p, i) => (
@@ -233,7 +326,12 @@ export function WaitingRoom() {
             </li>
           ))}
         </ul>
-        {table.started ? null : table.isHost ? (
+        {table.open && !table.started ? (
+          <div className="room-start" role="status">
+            {nextIn === null ? t('net.connecting') : t('room.startsIn', { n: nextIn })}
+            <small>{t('room.openNote')}</small>
+          </div>
+        ) : table.started ? null : table.isHost ? (
           <>
             <div className="field">
               <span>{t('lobby.players')}</span>
@@ -444,6 +542,7 @@ function GameOver() {
   const stats = useGame((s) => s.stats);
   const start = useGame((s) => s.start);
   const back = useGame((s) => s.backToLobby);
+  const nextIn = useNextGame();
   if (!shown || busy || shown.phase !== 'over') return null;
   const winner = shown.players.find((p) => p.id === shown.winner);
   const me = shown.players.find((p) => p.id === LOCAL_ID)!;
@@ -474,8 +573,14 @@ function GameOver() {
           })}
         </ol>
         {stats.biggest && stats.biggest.n > 0 && <div className="over-note">{t('over.biggest', { n: stats.biggest.n, name: biggestBy ?? '' })}</div>}
+        <ResultsLine />
         <div className="offer-buttons">
-          {mode === 'local' ? (
+          {table?.open ? (
+            <span className="field-note" role="status">
+              <IconWait />
+              {t('over.next', { n: nextIn ?? 0 })}
+            </span>
+          ) : mode === 'local' ? (
             <button className="primary" onClick={() => start(shown.players.length, me.name)} autoFocus>
               {t('over.again')}
             </button>
@@ -513,11 +618,26 @@ function TurnBanner() {
   );
 }
 
+/** Online: the seconds left to act, once they are running short. */
+function TurnClock() {
+  useLang();
+  const clock = useGame((s) => s.clock);
+  const busy = useGame((s) => s.busy);
+  const left = useSeconds(clock?.until ?? null);
+  if (!clock || busy || left === null || left > 20) return null;
+  const mine = clock.player === LOCAL_ID;
+  return (
+    <div className={`turn-clock ${mine ? 'mine' : ''} ${mine && left <= 8 ? 'short' : ''}`} role="timer" aria-label={t('clock.left', { n: left })}>
+      {left}
+    </div>
+  );
+}
+
 export function Hud() {
   useLang();
   const shown = useGame((s) => s.shown);
-  const back = useGame((s) => s.backToLobby);
-  const [modal, setModal] = useState<null | 'rules' | 'settings'>(null);
+  const leave = useGame((s) => s.backToLobby);
+  const [modal, setModal] = useState<null | 'rules' | 'settings' | 'leave'>(null);
   const [logOpen, setLogOpen] = useState(() => window.innerWidth > 760 && window.innerHeight > 520);
   const sound = useSoundPrefs();
   const netStatus = useGame((s) => s.netStatus);
@@ -528,6 +648,9 @@ export function Hud() {
     if (chatOpen && window.innerWidth <= 760) setLogOpen(false);
   }, [chatOpen]);
   if (!shown) return null;
+  // Leaving a game you are still in deserves a second thought; otherwise it is immediate.
+  const inPlay = shown.phase !== 'over' && netStatus !== 'lost' && !shown.players.find((p) => p.id === LOCAL_ID)?.eliminated;
+  const back = () => (inPlay ? setModal('leave') : leave());
   const current = shown.players.find((p) => p.id === shown.current);
   const mine = shown.current === LOCAL_ID && shown.phase !== 'over';
   return (
@@ -538,6 +661,7 @@ export function Hud() {
         {current && shown.phase !== 'over' && (
           <div className={`now-playing ${mine ? 'you' : ''}`}>{mine ? t('top.playing.you') : t('top.playing', { name: current.name })}</div>
         )}
+        <TurnClock />
         <div className="spacer" />
         <div className="tools">
           {isOnline && <ChatButton />}
@@ -587,9 +711,23 @@ export function Hud() {
           if (window.innerWidth <= 760) setChatOpen(false);
         }}
       />
+      <Coach />
       <ActionBar />
       <LifeOffer />
       <GameOver />
+      {modal === 'leave' && (
+        <Modal title={t('leave.title')} onClose={() => setModal(null)}>
+          <p className="leave-note">{t(isOnline ? 'leave.online' : 'leave.local')}</p>
+          <div className="offer-buttons">
+            <button className="primary" onClick={() => setModal(null)} autoFocus>
+              {t('leave.stay')}
+            </button>
+            <button className="ghost" onClick={leave}>
+              {t('leave.go')}
+            </button>
+          </div>
+        </Modal>
+      )}
       {modal === 'rules' && <RulesModal onClose={() => setModal(null)} />}
       {modal === 'settings' && <SettingsModal onClose={() => setModal(null)} />}
     </>

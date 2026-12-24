@@ -1,4 +1,5 @@
 import { apply, createGame, rulesOf } from './engine';
+import type { BotLevel } from './bot';
 import type { Command, GameState, RuleOptions } from './types';
 
 /**
@@ -17,6 +18,8 @@ export interface GameRecord {
   endedAt: string | null;
   seed: number;
   rules?: Partial<RuleOptions>;
+  /** Strength of the computer seats of a browser game, when it is not 'normal'. */
+  level?: BotLevel;
   /** `name` is always p0, p1… in seat order: the names people type are never stored. */
   players: { id: string; name: string; kind: 'human' | 'bot' }[];
   /**

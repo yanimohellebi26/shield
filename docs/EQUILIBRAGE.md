@@ -74,6 +74,19 @@ Part des cartes d'attaque et de vie révélées qui avaient déjà été vues da
 
 +5 HP au lieu de +3 HP pour le second joueur donnerait 50,2 % ± 1,0 entre bots. Aucune règle n'a été changée.
 
+## Niveaux de l'ordinateur (24 décembre 2026)
+
+Part de victoires d'un seul bot du niveau indiqué contre des bots « normal », 4 000 parties par ligne, places tournantes :
+
+| Niveau testé | 2 joueurs (hasard 50 %) | 4 joueurs (hasard 25 %) |
+|---|---:|---:|
+| Facile | 39,9 % | 22,3 % |
+| Difficile | 53,9 % | 37,5 % |
+
+Le niveau difficile ne triche pas : il voit la même vue publique que les autres et utilise les probabilités exactes de `odds.ts`. Ses poids viennent d'une recherche aléatoire sur des parties simulées. `packages/engine/test/levels.test.ts` vérifie l'ordre des trois niveaux.
+
+À 2 joueurs l'écart reste faible : c'est la marge qu'un agent entraîné par renforcement devra dépasser.
+
 ## Historique : étude du 8 novembre 2026
 
 Cette étude porte sur **d'anciennes règles, sans jokers**, et n'est plus reproductible avec la commande actuelle. Ses chiffres n'ont pas d'intervalle de confiance. « Règles actuelles » y désigne les règles d'avant les décisions finales. Elle explique pourquoi les règles ont changé ; pour l'état du jeu, voir l'étude ci-dessus.

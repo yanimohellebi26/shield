@@ -753,7 +753,8 @@ kbd {
 }
 .seat-badge.active {
   border-color: var(--turn);
-  box-shadow: var(--panel-edge), 0 0 0 2px rgba(232, 201, 135, 0.35), 0 4px 10px rgba(0, 0, 0, 0.55);
+  background: linear-gradient(180deg, #6d4a28, #40291a);
+  box-shadow: var(--panel-edge), 0 8px 18px rgba(0, 0, 0, 0.65);
 }
 .seat-badge.target {
   cursor: pointer;
@@ -2038,5 +2039,187 @@ kbd {
   .popup,
   .hp-seal.low {
     animation-duration: 0.01s !important;
+  }
+}
+
+/* ---------------------------------------------------------------- quick play, guided game, clock */
+.results {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 14px;
+  color: #cdb98f;
+}
+.results svg {
+  width: 16px;
+  height: 16px;
+  color: var(--turn);
+}
+.results b {
+  color: var(--turn);
+}
+.quick-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.primary.quick {
+  min-height: 54px;
+  font-size: 21px;
+}
+.or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #a8987a;
+  font-size: 14px;
+}
+.or::before,
+.or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: rgba(214, 170, 90, 0.25);
+}
+.levels {
+  width: 100%;
+}
+.levels button {
+  flex: 1;
+  min-height: 40px;
+}
+.learn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  line-height: 1.25;
+}
+.learn small {
+  font-size: 13px;
+  opacity: 0.75;
+}
+.learn.new {
+  border-color: var(--turn);
+  color: #f3dfb0;
+}
+.room-start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--turn);
+  font-variant-numeric: tabular-nums;
+}
+.room-start small {
+  font-size: 14px;
+  font-weight: 400;
+  color: #b9a985;
+}
+.leave-note {
+  margin: 4px 0 18px;
+}
+.turn-clock {
+  display: grid;
+  place-items: center;
+  min-width: 38px;
+  height: 38px;
+  padding: 0 8px;
+  border-radius: 19px;
+  background: var(--panel-bg);
+  border: 1px solid #6b4a26;
+  color: #cdb98f;
+  font-weight: 800;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.turn-clock.mine {
+  color: #f3dfb0;
+  border-color: var(--turn);
+}
+.turn-clock.short {
+  background: #7d1f17;
+  border-color: #e0645a;
+  color: #fff;
+}
+.coach {
+  position: absolute;
+  z-index: 30;
+  left: 50%;
+  top: 43%;
+  transform: translate(-50%, -50%);
+  width: min(400px, calc(100vw - 32px));
+  padding: 16px 18px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  background: var(--panel-bg);
+  border: 1px solid #8a6331;
+  border-radius: 12px;
+  box-shadow: var(--panel-edge), 0 14px 34px rgba(0, 0, 0, 0.6);
+  pointer-events: auto;
+}
+.coach p {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.coach .primary {
+  min-width: 140px;
+  min-height: 44px;
+}
+.coach-stop {
+  background: none;
+  border: 0;
+  color: #b9a985;
+  font: inherit;
+  font-size: 14px;
+  min-height: 32px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.coach-mark {
+  pointer-events: none;
+}
+.coach-mark span {
+  display: block;
+  width: 0;
+  height: 0;
+  border: 13px solid transparent;
+  border-top: 17px solid #ffd98c;
+  border-bottom: 0;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.7));
+  animation: coach-mark 0.9s ease-in-out infinite alternate;
+}
+@keyframes coach-mark {
+  from {
+    transform: translateY(-10px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .coach-mark span {
+    animation: none;
+  }
+}
+
+/* On a phone the opponents sit just under the top bar: keep them, and their odds, in sight. */
+@media (max-width: 760px) and (orientation: portrait) {
+  .coach {
+    top: 46%;
+  }
+}
+/* Laptop screens: the whole card, down to the main button, without scrolling. */
+@media (min-width: 900px) and (max-height: 800px) {
+  .lobby-fan {
+    display: none;
   }
 }

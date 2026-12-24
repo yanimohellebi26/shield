@@ -37,6 +37,32 @@ python -m shield_rl.export runs/try/last.pt ../apps/web/public/ai/agent.bin ../p
 `eco/` holds the scripts used on the compute server: main runs, then best responses (how exploitable is the agent?) and
 ablations (without the league, without the computed odds).
 
+## Results
+
+Two agents: `duel` only learned two-player games (0.4 billion decisions), `table` learned 2 to 8 players (1 billion) and
+is the one in the game. Share of games won by the player in the row, 95 % interval in brackets. Everyone gets the same deals,
+in both seats; the average player wins 50 %.
+
+| Player | against normal | against hard | against table | against duel |
+|---|---|---|---|---|
+| random | 11.0 % [10.6 ; 11.4] | 11.8 % [11.4 ; 12.3] | 8.7 % [8.4 ; 9.1] | 8.8 % [8.4 ; 9.1] |
+| easy | 39.4 % [38.9 ; 40.0] | 36.8 % [36.2 ; 37.3] | 29.4 % [28.9 ; 30.0] | 29.2 % [28.7 ; 29.8] |
+| normal |  | 46.4 % [46.0 ; 46.9] | 38.8 % [38.3 ; 39.3] | 38.7 % [38.2 ; 39.2] |
+| hard | 53.4 % [53.0 ; 53.9] |  | 40.5 % [40.0 ; 41.1] | 40.1 % [39.6 ; 40.6] |
+| search:9 | 53.8 % [51.6 ; 55.9] | 56.8 % [54.6 ; 59.0] | 36.4 % [34.1 ; 38.7] | 35.8 % [33.6 ; 38.0] |
+| search:12 | 58.0 % [55.8 ; 60.2] | 61.4 % [59.2 ; 63.6] | 35.8 % [33.5 ; 38.0] | 35.5 % [33.3 ; 37.6] |
+| table | 61.0 % [60.5 ; 61.6] | 59.4 % [58.9 ; 60.0] |  | 49.8 % [49.5 ; 50.2] |
+| duel | 61.5 % [60.9 ; 62.0] | 59.9 % [59.4 ; 60.5] | 50.2 % [49.8 ; 50.5] |  |
+
+- `table` beats the game's hard bot in 59.4 % of duels, without having been specialised in duels: against `duel` it is
+  even (49.8 %, interval 49.5 to 50.2).
+- It also beats `search:12`, the player that simulates games to the end before each move; the agent plays without simulating.
+- SHIELD keeps a large part of luck: a player that moves at random still wins about one duel in nine against the hard
+  bot. The gaps above are to be read on that scale.
+
+<!-- 4-8 -->
+Best responses (how much can an opponent trained only to beat it win?) and ablations are still running.
+
 ## Known limits
 
 - In the game a player may replace their life during someone else's turn. The training engine can replay it, but the

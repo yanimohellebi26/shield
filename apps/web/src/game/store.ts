@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { addResult, botLevel } from '../ui/profile';
+import { trainedAgent } from './trained';
 import {
   actorOf,
   apply,
@@ -9,7 +10,7 @@ import {
   legalCommands,
   newRecord,
   viewFor,
-  type BotLevel,
+  type Opponent,
   type Card,
   type Command,
   type GameEvent,
@@ -230,7 +231,12 @@ let botTimer: ReturnType<typeof setTimeout> | undefined;
 /** The local game being recorded for the dataset (docs/DATASET.md). */
 let record: GameRecord | null = null;
 /** Strength of the computer in the current local game. */
-let level: BotLevel = 'normal';
+let level: Opponent = 'normal';
+
+function choose(view: GameView, legal: Command[]): Command {
+  const agent = level === 'trained' ? trainedAgent() : null;
+  return agent ? agent.rank(view, legal)[0]!.command : chooseBotCommand(view, legal, Math.random, level === 'trained' ? 'hard' : level);
+}
 
 /** Dev/test switches from the URL: ?autoplay (your seat plays itself), ?speed=4. */
 const params = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
@@ -326,6 +332,8 @@ export const useGame = create<Store>((set, get) => ({
       game = createGame({ players, seed });
     } while (coach && game.players[game.current]!.id !== LOCAL_ID);
     level = coach ? 'easy' : botLevel();
+    // The network could not be downloaded: play the best other level, and record it as such.
+    if (level === 'trained' && !trainedAgent()) level = 'hard';
     record = AUTOPLAY || !recordingAllowed() ? null : newRecord('local', game, seed, players.map((p) => ({ ...p, kind: p.id === LOCAL_ID ? ('human' as const) : ('bot' as const) })));
     if (record && level !== 'normal') record.level = level;
     set({ ...openingState(viewFor(game, LOCAL_ID)), coach, mode: 'local', game, legal: legalCommands(game, LOCAL_ID) });
@@ -463,7 +471,7 @@ function scheduleBot() {
     const g = useGame.getState().game;
     if (!g || g !== game) return;
     const legal = legalCommands(g, who);
-    useGame.getState().send(chooseBotCommand(viewFor(g, who), legal, Math.random, level), who);
+    useGame.getState().send(choose(viewFor(g, who), legal), who);
   }, 650 / speed);
 }
 

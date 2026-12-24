@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { BOT_LEVELS, type BotLevel } from '@shield/engine';
+import { OPPONENT_LEVELS, type Opponent } from '@shield/engine';
 
 /** What this browser remembers about its player: results, chosen level, whether the game was taught. */
 export interface Results {
@@ -39,10 +39,10 @@ export function addResult(won: boolean) {
 }
 export const useResults = () => useSyncExternalStore(subscribe, () => results);
 
-const savedLevel = read<BotLevel>('shield.level', 'normal');
-let level: BotLevel = BOT_LEVELS.includes(savedLevel) ? savedLevel : 'normal';
+const savedLevel = read<Opponent>('shield.level', 'normal');
+let level: Opponent = OPPONENT_LEVELS.includes(savedLevel) ? savedLevel : 'normal';
 export const botLevel = () => level;
-export function setBotLevel(l: BotLevel) {
+export function setBotLevel(l: Opponent) {
   level = l;
   write('shield.level', l);
   notify();

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BOT_LEVELS, cardLabel, MAX_PLAYERS, MIN_PLAYERS, type Card, type Command } from '@shield/engine';
+import { OPPONENT_LEVELS, cardLabel, MAX_PLAYERS, MIN_PLAYERS, type Card, type Command } from '@shield/engine';
 import { online } from '../net/online';
 import { wakeServer } from '../net/server';
 import { seatLayouts } from '../game/layout';
@@ -9,7 +9,8 @@ import { play, setSoundEnabled, useSoundPrefs } from '../audio/sound';
 import { setLang, t } from './i18n';
 import { Modal, RulesList, RulesModal, SettingsModal } from './Modals';
 import { ChatButton, ChatPanel, ChatToast } from './Chat';
-import { setBotLevel, useBotLevel, useResults } from './profile';
+import { fetchAgent } from '../game/trained';
+import { botLevel, setBotLevel, useBotLevel, useResults } from './profile';
 import { Coach } from './Coach';
 import { setRecording, useLang, useRecording } from './prefs';
 import { IconAttack, IconCharge, IconLeave, IconLifeSwap, IconLog, IconMuted, IconSound, IconNewShield, IconPlayers, IconRules, IconSettings, IconSwapShield, IconWait, IconWinner } from './icons';
@@ -112,16 +113,20 @@ const inviteUrl = (code: string) => `${location.origin}${location.pathname}?tabl
 
 function LevelPicker() {
   const level = useBotLevel();
+  useEffect(() => {
+    if (level === 'trained') void fetchAgent();
+  }, [level]);
   return (
     <div className="field">
       <span>{t('level.title')}</span>
       <div className="segmented levels" role="radiogroup" aria-label={t('level.title')}>
-        {BOT_LEVELS.map((l) => (
+        {OPPONENT_LEVELS.map((l) => (
           <button key={l} role="radio" aria-checked={l === level} className={l === level ? 'on' : ''} onClick={() => setBotLevel(l)}>
             {t(`level.${l}`)}
           </button>
         ))}
       </div>
+      {level === 'trained' && <div className="field-note">{t('level.trainedNote')}</div>}
     </div>
   );
 }
@@ -222,7 +227,7 @@ export function Lobby() {
         {mode === 'local' ? (
           <>
             <LevelPicker />
-            <button className="primary big" onClick={() => start(count, name)} autoFocus>
+            <button className="primary big" onClick={() => void (botLevel() === 'trained' ? fetchAgent() : Promise.resolve()).then(() => start(count, name))} autoFocus>
               {t('lobby.start')}
             </button>
             {results.games > 0 && learn}

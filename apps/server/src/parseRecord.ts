@@ -1,4 +1,4 @@
-import { BOT_LEVELS, MAX_PLAYERS, MIN_PLAYERS, withoutNames, type BotLevel, type Command, type GameRecord, type RuleOptions } from '@shield/engine';
+import { OPPONENT_LEVELS, MAX_PLAYERS, MIN_PLAYERS, withoutNames, type Opponent, type Command, type GameRecord, type RuleOptions } from '@shield/engine';
 
 /** Far above any real game (8 players: about 50 turns); bounds the replay of an untrusted record. */
 export const MAX_MOVES = 2000;
@@ -60,8 +60,8 @@ export function parseLocalRecord(x: unknown): { ok: true; rec: GameRecord } | { 
   if ([...kinds.values()].filter((k) => k === 'human').length !== 1) return bad('players: exactly one human expected');
   if (winner !== null && !(typeof winner === 'string' && kinds.has(winner))) return bad('winner');
 
-  if (x.level !== undefined && !BOT_LEVELS.includes(x.level as BotLevel)) return bad('level');
-  const level = x.level as BotLevel | undefined;
+  if (x.level !== undefined && !OPPONENT_LEVELS.includes(x.level as Opponent)) return bad('level');
+  const level = x.level as Opponent | undefined;
 
   const rules: Record<string, unknown> = {};
   if (x.rules !== undefined) {

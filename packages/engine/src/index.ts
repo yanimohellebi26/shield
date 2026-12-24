@@ -5,3 +5,5 @@ export * from './view';
 export * from './bot';
 export * from './record';
 export * from './odds';
+export * from './ai/encode';
+export * from './ai/agent';

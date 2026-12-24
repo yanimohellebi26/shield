@@ -15,6 +15,9 @@ function estimatedShield(p: PlayerView): number {
  */
 export type BotLevel = 'easy' | 'normal' | 'hard';
 export const BOT_LEVELS: readonly BotLevel[] = ['easy', 'normal', 'hard'];
+/** Opponents of a local game: the three levels, and the agent trained by reinforcement learning (ai/agent.ts). */
+export type Opponent = BotLevel | 'trained';
+export const OPPONENT_LEVELS: readonly Opponent[] = [...BOT_LEVELS, 'trained'];
 const NOISE: Record<BotLevel, number> = { easy: 9, normal: 1.5, hard: 0.4 };
 
 /** Weights of the 'hard' level, found by simulated games (docs/EQUILIBRAGE.md). */

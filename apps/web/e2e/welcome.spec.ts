@@ -53,3 +53,21 @@ test('an invitation link opens the online tab with its code', async ({ page }) =
   await page.goto('/?table=ABCDE');
   await expect(page.locator('.code-input')).toHaveValue('ABCDE');
 });
+
+test('the trained opponent is downloaded on demand and plays', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (r) => void (r.url().includes('/ai/agent.bin') && asked.push(r.url())));
+  await page.goto('/?speed=4');
+  await page.uncheck('.record-choice input');
+  expect(asked).toHaveLength(0);
+  await page.click('.levels button >> nth=3');
+  await expect(page.locator('.lobby')).toContainText('appris seule');
+  await expect.poll(() => asked.length).toBe(1);
+  await page.screenshot({ path: 'test-results/ia.png' });
+  await page.click('.primary.big');
+  await expect(page.locator('.seat-badge').first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('.act.charge')).toBeEnabled({ timeout: 40_000 });
+  await page.click('.act.charge');
+  // The three trained opponents answer, and the turn comes back.
+  await expect.poll(async () => (await state(page)).shown.turn, { timeout: 40_000 }).toBeGreaterThan(3);
+});

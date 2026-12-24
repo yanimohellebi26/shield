@@ -13,6 +13,7 @@ npm run balance -w @shield/engine   # balance simulations (docs/EQUILIBRAGE.md)
 npm run typecheck
 npm run build
 npm run e2e        # Playwright: no-stall robustness, render budget, two-browser online game with reload
+cd ml && PYTHONPATH=. python -m pytest -q tests  # RL: the C++ training engine must match packages/engine (see ml/README.md)
 ```
 
 Dev URL switches: `?autoplay` (local seat plays itself), `?speed=3`, `?off=bloom,bursts,shadows`. In dev, the store is on `window.__shield`, frame stats on `window.__perf`.

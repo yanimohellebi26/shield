@@ -393,7 +393,9 @@ export async function animateEvent(e: UiEvent, after?: GameView): Promise<void> 
         log(
           self
             ? tYou('log.shieldSelf', you(e.player), { name: nm(e.player), old })
-            : tYou('log.shieldOther', you(e.player), { name: nm(e.player), target: tgtName(e.target), old }),
+            : e.target === LOCAL_ID
+              ? t('log.shieldOnYou', { name: nm(e.player), old })
+              : tYou('log.shieldOther', you(e.player), { name: nm(e.player), target: tgtName(e.target), old }),
           'shield',
         );
       }

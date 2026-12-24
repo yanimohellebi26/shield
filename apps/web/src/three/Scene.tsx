@@ -12,6 +12,7 @@ import { Seat } from './Seat';
 import { Piles, TableSurface } from './Table';
 import { AimRibbon, Arms } from './Arms';
 import { Room } from './Room';
+import { TurnSpark } from './TurnMark';
 import { stage } from './stage';
 
 function Seats() {
@@ -147,6 +148,7 @@ export function Scene() {
       <Room />
       <TableSurface />
       <Piles />
+      <TurnSpark />
       <Seats />
       <Aim />
       <Arms />

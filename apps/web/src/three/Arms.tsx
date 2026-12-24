@@ -7,6 +7,7 @@ import { LOCAL_ID, useGame, type Wreck } from '../game/store';
 import { WEAPONS, type WeaponKind } from '../game/arsenal';
 import { shieldFace } from '../game/heraldry';
 import { seatLayouts, shieldLean, shieldRest, shieldRestScale, type SeatLayout, type Vec3 } from '../game/layout';
+import { reducedMotion } from '../ui/prefs';
 import { stage } from './stage';
 
 const url = (name: string) => `${import.meta.env.BASE_URL}models/${name}.glb`;
@@ -64,7 +65,9 @@ const REST_TILT = -0.62;
 function PlayerShield({ id, index, seat, scarred }: { id: string; index: number; seat: SeatLayout; scarred: boolean }) {
   const ref = useRef<THREE.Group>(null);
   const rest = shieldRest(seat);
-  useFrame(() => {
+  // 0 = at rest on the cloth, 1 = lifted towards the camera: it is this player's turn.
+  const up = useRef(0);
+  useFrame(({ clock }, dt) => {
     const g = ref.current;
     if (!g) return;
     if (stage.guard.id === id) {
@@ -75,10 +78,13 @@ function PlayerShield({ id, index, seat, scarred }: { id: string; index: number;
       return;
     }
     // On phones the opponents are tiles: only the local player's shield lies on the table.
-    const s = shieldRestScale(seat);
+    const playing = useGame.getState().focus === id && !useGame.getState().dealing;
+    up.current += ((playing ? 1 : 0) - up.current) * (1 - Math.exp(-dt * 7));
+    const k = up.current;
+    const s = shieldRestScale(seat) * (1 + k * 0.3);
     const hop = stage.hop[id];
-    g.position.set(rest[0], rest[1] + 0.56 * s + (hop?.y ?? 0), rest[2]);
-    g.rotation.set(REST_TILT + shieldLean() * 0.7, 0.16 + (hop?.spin ?? 0), 0.05, 'YXZ');
+    g.position.set(rest[0], rest[1] + (0.52 + k * 0.3) * s + (hop?.y ?? 0) + (reducedMotion() ? 0 : k * Math.sin(clock.elapsedTime * 2.2) * 0.03), rest[2]);
+    g.rotation.set(REST_TILT + shieldLean() * 0.7 - k * 0.1, 0.16 + (hop?.spin ?? 0), 0.05, 'YXZ');
     g.scale.setScalar(Math.max(0.001, s));
   });
   return (

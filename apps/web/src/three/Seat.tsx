@@ -1,12 +1,10 @@
-import { useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
-import * as THREE from 'three';
 import { isHidden, type PlayerView } from '@shield/engine';
-import { CHARGE_SPIN, FLAT, isPortrait, slotPos, type SeatLayout, type Slot } from '../game/layout';
+import { CHARGE_SPIN, FLAT, slotPos, type SeatLayout, type Slot } from '../game/layout';
 import { LOCAL_ID, useGame } from '../game/store';
 import { lifeCards } from '../game/lifeCards';
 import { Card3D } from './Card3D';
 import { matTexture } from './textures';
+import { SeatMark } from './TurnMark';
 import { t } from '../ui/i18n';
 import { useLang } from '../ui/prefs';
 
@@ -42,27 +40,6 @@ function FlatCard({ seat, slot, stack = 0, children }: { seat: SeatLayout; slot:
   );
 }
 
-/** Pulsing ring under the active seat, and a coloured one under valid targets. */
-function SeatRing({ seat, color, active }: { seat: SeatLayout; color: string; active: boolean }) {
-  const ref = useRef<THREE.Mesh>(null);
-  useFrame(({ clock }) => {
-    if (!ref.current) return;
-    const m = ref.current.material as THREE.MeshBasicMaterial;
-    m.opacity = active ? 0.42 + Math.sin(clock.elapsedTime * 3) * 0.14 : 0;
-  });
-  return (
-    <mesh
-      ref={ref}
-      position={[seat.pos[0] + (isPortrait() ? 0.14 : 0), 0.003, seat.pos[2] + (isPortrait() ? 0.08 : 0)]}
-      rotation-x={-Math.PI / 2}
-      scale={isPortrait() ? [seat.scale * 1.62, seat.scale * 0.72, 1] : [seat.scale * 1.75, seat.scale * 0.95, 1]}
-    >
-      <ringGeometry args={[1.12, 1.24, 96]} />
-      <meshBasicMaterial color={color} transparent opacity={0} depthWrite={false} />
-    </mesh>
-  );
-}
-
 export function Seat({ player, seat }: { player: PlayerView; seat: SeatLayout }) {
   const ov = useGame((s) => s.ov);
   const focus = useGame((s) => s.focus);
@@ -78,11 +55,12 @@ export function Seat({ player, seat }: { player: PlayerView; seat: SeatLayout })
   const dealing = useGame((s) => s.dealing);
   // While dealing, the real cards land; afterwards the cards always add up to the HP.
   const shownLife = dealing ? player.life : lifeCards(player.life, ov.hp[player.id] ?? player.hp);
-  const ringColor = targetable ? (targeting === 'attack' ? '#ff4b3a' : '#5aa9ff') : '#ffcf6b';
+  const aimed = useGame((st) => st.aim === player.id);
+  const mark = targetable ? (targeting === 'attack' ? 'attack' : 'shield') : active && !targeting ? 'turn' : null;
 
   return (
     <group>
-      <SeatRing seat={seat} color={ringColor} active={(active && !targeting) || targetable} />
+      {mark && <SeatMark seat={seat} kind={mark} aimed={targetable && aimed} />}
       {(['life0', 'life1', 'shield', 'charge'] as Slot[]).map((s) => (
         <Mat key={s} seat={seat} slot={s} />
       ))}

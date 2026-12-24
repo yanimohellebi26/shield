@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import gsap from 'gsap';
 import * as THREE from 'three';
@@ -67,7 +67,29 @@ export function Flyers() {
 
 const SPARKS = 46;
 
-/** Shockwave ring plus a spray of sparks. */
+/** A thin wavefront that races outwards, breaks into streaks and burns out within half a second. */
+const WAVE = `
+  varying vec2 vUv;
+  uniform float uT, uTurn;
+  uniform vec3 uColor;
+  float streaks(float a) {
+    return 0.5 + 0.22 * sin(a * 7.0 + uTurn) + 0.17 * sin(a * 17.0 - uTurn * 2.0) + 0.11 * sin(a * 41.0 + uTurn * 5.0);
+  }
+  void main() {
+    float r = length(vUv);
+    float front = 0.12 + 0.8 * (1.0 - exp(-uT * 6.5));
+    float n = streaks(atan(vUv.y, vUv.x));
+    float d = front - r;
+    float edge = smoothstep(-0.012, 0.0, d) * exp(-max(d, 0.0) * mix(60.0, 16.0, n));
+    float burnt = smoothstep(uT * 1.9 - 0.25, uT * 1.9, n);
+    float flash = exp(-r * 5.0) * exp(-uT * 14.0) * 0.8;
+    float a = (edge * burnt * (1.0 - smoothstep(0.3, 0.65, uT)) + flash) * step(r, 1.0);
+    gl_FragColor = vec4(mix(uColor, vec3(1.0, 0.95, 0.85), edge * 0.5) * 1.5, a);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`;
+
+/** Shockwave plus a spray of sparks. */
 function BurstFx({ burst }: { burst: Burst }) {
   const ring = useRef<THREE.Mesh>(null);
   const points = useRef<THREE.Points>(null);
@@ -85,15 +107,26 @@ function BurstFx({ burst }: { burst: Burst }) {
     return { geo: g, vel: v };
   }, [burst.size]);
   const color = useMemo(() => new THREE.Color(burst.color).multiplyScalar(3), [burst.color]);
+  const wave = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        uniforms: { uT: { value: 0 }, uColor: { value: new THREE.Color(burst.color) }, uTurn: { value: Math.random() * 6.28 } },
+        vertexShader: 'varying vec2 vUv; void main(){ vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: WAVE,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    [burst.color],
+  );
+  useEffect(() => () => wave.dispose(), [wave]);
 
   useFrame(({ clock }) => {
     start.current ??= clock.elapsedTime;
     const t = clock.elapsedTime - start.current;
     if (ring.current) {
       // Fast at first, then easing out to a bounded radius.
-      const s = 0.3 + (1 - Math.exp(-t * 7)) * 1.9 * burst.size;
-      ring.current.scale.set(s, s, s);
-      (ring.current.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.9 - t * 1.8);
+      wave.uniforms.uT!.value = t;
     }
     if (points.current) {
       const arr = geo.attributes.position!.array as Float32Array;
@@ -110,9 +143,8 @@ function BurstFx({ burst }: { burst: Burst }) {
 
   return (
     <group position={[burst.pos[0], burst.pos[1] + 0.05, burst.pos[2]]}>
-      <mesh ref={ring} rotation-x={-Math.PI / 2}>
-        <ringGeometry args={[0.85, 1, 64]} />
-        <meshBasicMaterial color={color} transparent depthWrite={false} toneMapped={false} blending={THREE.AdditiveBlending} />
+      <mesh ref={ring} rotation-x={-Math.PI / 2} position-y={0.06} material={wave}>
+        <planeGeometry args={[5.2 * burst.size, 5.2 * burst.size]} />
       </mesh>
       <points ref={points} geometry={geo}>
         <pointsMaterial color={color} size={0.09} transparent depthWrite={false} toneMapped={false} blending={THREE.AdditiveBlending} />

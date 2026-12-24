@@ -79,7 +79,8 @@ describe('online table', () => {
       for (const p of v.players) expect(JSON.stringify(p.shield ?? null)).not.toMatch(/"rank".*"hidden"|"hidden".*"rank"/);
       expect(JSON.stringify(v)).not.toContain('"charge":[');
     }
-    expect(la.updates).toBeGreaterThan(3);
+    // The deal is random: with three seats, two deadly attacks are enough to end the game.
+    expect(la.updates).toBeGreaterThanOrEqual(2);
     expect(la.errors).toEqual([]);
     await host.leave();
     await guest.leave();

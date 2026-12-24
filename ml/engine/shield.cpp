@@ -512,6 +512,140 @@ int search(const Game &g, int budget, int level, Rng &r, double *q) {
   return live[0];
 }
 
+// ------------------------------------------------------------------------- search guided by the network
+
+// The actor of shield_rl/model.py, for playouts. Weights in the order of `actor_weights` (model.py), as float32.
+struct Dense {
+  int in = 0, out = 0;
+  std::vector<float> w, b;  // w[i * out + j]: from input i to output j
+  const float *read(const float *p, int i, int o) {
+    in = i, out = o;
+    w.resize(size_t(i) * o);
+    for (int y = 0; y < o; y++)
+      for (int x = 0; x < i; x++) w[size_t(x) * o + y] = *p++;
+    b.assign(p, p + o);
+    return p + o;
+  }
+  void run(const float *x, float *y, bool relu) const {
+    std::memcpy(y, b.data(), out * sizeof(float));
+    for (int i = 0; i < in; i++) {
+      const float v = x[i];
+      if (v == 0) continue;
+      const float *k = &w[size_t(i) * out];
+      for (int j = 0; j < out; j++) y[j] += v * k[j];
+    }
+    if (relu)
+      for (int j = 0; j < out; j++) y[j] = std::max(0.f, y[j]);
+  }
+};
+struct Net {
+  static constexpr int MAXW = 512;
+  int w = 0;
+  Dense each0, each1, all0, all1, foe0, foe1, own;
+  Net(const float *p, int width) : w(width) {
+    p = each0.read(p, GLOBAL + OPP, w), p = each1.read(p, w, w);
+    p = all0.read(p, GLOBAL + 2 * w, 2 * w), p = all1.read(p, 2 * w, 2 * w);
+    p = foe0.read(p, 3 * w, w), p = foe1.read(p, w, 2), own.read(p, 2 * w, 6);
+  }
+  // Probabilities of the 20 actions for the acting player.
+  void policy(const Game &g, const uint8_t *m, float *p) const {
+    float o[OBS], x[GLOBAL + 3 * MAXW], h[2 * MAXW], e[NOPP][MAXW], z[2 * MAXW], y[NACT], two[2];
+    observe(g, o);
+    std::memcpy(x, o, GLOBAL * sizeof(float));
+    float *mean = x + GLOBAL, *top = mean + w;
+    std::fill(mean, mean + w, 0.f), std::fill(top, top + w, 0.f);
+    int here = 0;
+    for (int j = 0; j < NOPP; j++) {
+      const float *f = o + GLOBAL + j * OPP;
+      if (f[0] == 0) continue;
+      here++;
+      float in[GLOBAL + OPP];
+      std::memcpy(in, o, GLOBAL * sizeof(float)), std::memcpy(in + GLOBAL, f, OPP * sizeof(float));
+      each0.run(in, h, true), each1.run(h, e[j], true);
+      for (int k = 0; k < w; k++) mean[k] += e[j][k], top[k] = std::max(top[k], e[j][k]);
+    }
+    for (int k = 0; k < w; k++) mean[k] /= std::max(1, here);
+    all0.run(x, h, true), all1.run(h, z, true);
+    own.run(z, y + 2 * NOPP, false);
+    for (int j = 0; j < NOPP; j++) {
+      y[j] = y[NOPP + j] = 0;
+      if (o[GLOBAL + j * OPP] == 0) continue;
+      float in[3 * MAXW];
+      std::memcpy(in, e[j], w * sizeof(float)), std::memcpy(in + w, z, 2 * w * sizeof(float));
+      foe0.run(in, h, true), foe1.run(h, two, false);
+      y[j] = two[0], y[NOPP + j] = two[1];
+    }
+    float best = -1e30f, sum = 0;
+    for (int a = 0; a < NACT; a++)
+      if (m[a]) best = std::max(best, y[a]);
+    for (int a = 0; a < NACT; a++) sum += p[a] = m[a] ? std::exp(y[a] - best) : 0;
+    for (int a = 0; a < NACT; a++) p[a] /= sum;
+  }
+};
+int pick(const float *p, double u) {
+  int last = 0;
+  for (int a = 0; a < NACT; a++) {
+    if (p[a] <= 0) continue;
+    last = a;
+    if ((u -= p[a]) < 0) break;
+  }
+  return last;
+}
+
+// Like `search`, but the network plays every seat of the playouts and proposes the moves worth trying.
+// `oracle` cheats: it sees the hidden shields and charges (not the order of the deck). Only a yardstick: how much is there to gain?
+int guided(const Game &g, const Net &net, int budget, bool oracle, Rng &r, double *q, float *prior) {
+  uint8_t m[NACT];
+  float p[NACT];
+  g.legal(m);
+  net.policy(g, m, p);
+  if (prior) std::copy(p, p + NACT, prior);
+  std::vector<int> live;
+  for (int a = 0; a < NACT; a++) {
+    if (q) q[a] = NAN;
+    if (m[a]) live.push_back(a);
+  }
+  std::sort(live.begin(), live.end(), [&](int x, int y) { return p[x] > p[y]; });
+  size_t keep = 1;
+  while (keep < live.size() && keep < 8 && p[live[keep]] > 0.003f) keep++;
+  live.resize(keep);
+  if (live.size() == 1) return live[0];
+  const int me = g.actor(), rounds = std::max(1, int(std::ceil(std::log2(double(live.size())))));
+  double sum[NACT] = {0};
+  int count[NACT] = {0};
+  for (int round = 0; round < rounds && live.size() > 1; round++) {
+    const int worlds = std::max(1, budget / int(rounds * live.size()));
+    for (int i = 0; i < worlds; i++) {
+      Game w = oracle ? g : imagine(g, r);
+      if (oracle) {
+        for (int k = w.deck.n - 1; k > 0; k--) std::swap(w.deck.c[k], w.deck.c[r.below(k + 1)]);
+        w.rng = uint32_t(r.next());
+      }
+      const uint64_t luck = r.next();
+      for (int a : live) {
+        Game s = w;
+        Rng rr{luck};
+        s.apply(a);
+        while (s.phase != OVER && !s.p[me].out && s.seq < g.seq + MAX_COMMANDS) {
+          uint8_t sm[NACT];
+          float sp[NACT];
+          s.legal(sm);
+          net.policy(s, sm, sp);
+          s.apply(pick(sp, rr.uniform()));
+        }
+        sum[a] += s.winner == me;
+        count[a]++;
+      }
+    }
+    std::sort(live.begin(), live.end(), [&](int x, int y) { return sum[x] / count[x] > sum[y] / count[y]; });
+    live.resize((live.size() + 1) / 2);
+  }
+  if (q)
+    for (int a = 0; a < NACT; a++)
+      if (count[a]) q[a] = sum[a] / count[a];
+  return live[0];
+}
+
 // ------------------------------------------------------------------------------------- vectorised games
 
 struct Env {
@@ -610,6 +744,27 @@ void sh_search(void *h, int budget, int level, double *q, int32_t *act) {
 #pragma omp parallel for schedule(dynamic, 1)
   for (int i = 0; i < int(v->e.size()); i++)
     if (v->e[i].g.phase != OVER) act[i] = search(v->e[i].g, budget, level, v->e[i].r, q + size_t(i) * NACT);
+}
+
+void *sh_net(const float *weights, int width) { return width <= Net::MAXW ? new Net(weights, width) : nullptr; }
+void sh_net_free(void *net) { delete static_cast<Net *>(net); }
+
+// The network's move probabilities, and the move and values found by the guided search where use[i] is set (budget 0: probabilities only).
+void sh_guided(void *h, void *net, const uint8_t *use, int budget, int oracle, double *q, float *prior, int32_t *act) {
+  Vec *v = static_cast<Vec *>(h);
+  const Net &n = *static_cast<Net *>(net);
+#pragma omp parallel for schedule(dynamic, 1)
+  for (int i = 0; i < int(v->e.size()); i++) {
+    const Game &g = v->e[i].g;
+    if (!use[i] || g.phase == OVER) continue;
+    if (budget > 0) {
+      act[i] = guided(g, n, budget, oracle, v->e[i].r, q + size_t(i) * NACT, prior + size_t(i) * NACT);
+    } else {
+      uint8_t m[NACT];
+      g.legal(m);
+      n.policy(g, m, prior + size_t(i) * NACT);
+    }
+  }
 }
 
 // Parity with TypeScript: a summary of the whole state, and the bots' choice when their random number is always 0.5.

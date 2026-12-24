@@ -59,3 +59,27 @@ def test_illegal_moves_and_opponent_order():
     x, y = agent.logits(obs), agent.logits(torch.cat([obs[:, :GLOBAL], foes], 1))
     torch.testing.assert_close(y[:, :7], x[:, :7][:, perm], atol=1e-4, rtol=1e-4)
     torch.testing.assert_close(y[:, 14:], x[:, 14:], atol=1e-4, rtol=1e-4)
+
+
+def test_engine_plays_the_same_network():
+    """The C++ copy of the actor, used by the guided search, gives the probabilities of the PyTorch one."""
+    from shield_rl.engine import Net
+    from shield_rl.model import actor_weights
+
+    env = Games(300, 2, 8, 11)
+    torch.manual_seed(1)
+    agent = Agent(32)
+    for q in agent.parameters():
+        torch.nn.init.normal_(q, 0, 0.15)
+    net = Net(actor_weights(agent), 32)
+    for _ in range(25):
+        env.look()
+        p = agent.policy(torch.from_numpy(env.obs), torch.from_numpy(env.mask).bool()).exp().detach().numpy()
+        _, prior, _ = env.guided(net, 0)
+        np.testing.assert_allclose(prior, p, atol=2e-4)
+        action = np.zeros(300, np.int32)
+        env.bot(np.full(300, 3, np.int32), action)
+        env.step(action)
+    q, _, best = env.guided(net, 64)
+    env.look()
+    assert (env.mask[np.arange(300), best] == 1).all() and np.nanmax(q) <= 1

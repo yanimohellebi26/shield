@@ -10,15 +10,12 @@ import numpy as np
 import torch
 
 from .engine import LEVELS, Games
-from .model import load
+from .model import actor_weights, load
 
 
 def weights(agent) -> bytes:
     assert not agent.blind, "the game always gives the whole observation"
-    a = agent.actor
-    layers = [a.each[0], a.each[2], a.all[0], a.all[2], agent.foe[0], agent.foe[2], agent.own]
-    parts = [np.concatenate([l.weight.detach().numpy().ravel(), l.bias.detach().numpy()]) for l in layers]
-    return b"SHLD" + struct.pack("<HH", 1, agent.width) + np.concatenate(parts).astype("<f2").tobytes()
+    return b"SHLD" + struct.pack("<HH", 1, agent.width) + actor_weights(agent).astype("<f2").tobytes()
 
 
 def positions(agent, games: int = 60) -> list[dict]:

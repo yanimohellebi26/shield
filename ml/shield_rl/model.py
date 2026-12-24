@@ -76,6 +76,13 @@ def player(agent: Agent, greedy: bool = True, device: str = "cpu"):
     return play
 
 
+def actor_weights(agent: Agent) -> np.ndarray:
+    """The actor's weights, layer by layer, in the order read by the C++ engine and by the game."""
+    a = agent.actor
+    layers = [a.each[0], a.each[2], a.all[0], a.all[2], agent.foe[0], agent.foe[2], agent.own]
+    return np.concatenate([x.detach().cpu().numpy().ravel() for l in layers for x in (l.weight, l.bias)]).astype(np.float32)
+
+
 def load(path: str, device: str = "cpu") -> Agent:
     data = torch.load(path, map_location=device, weights_only=True)
     agent = Agent(data["width"], data.get("blind", False)).to(device)

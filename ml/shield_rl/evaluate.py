@@ -3,14 +3,24 @@ from __future__ import annotations
 
 import argparse
 import math
-from typing import Callable, Sequence
+from typing import Callable, Sequence, Union
 
 import numpy as np
 
 from .engine import LEVELS, Games, search_level
 
 # A player is a built-in level (int) or a function (obs, mask) -> actions.
-Player = int | Callable[[np.ndarray, np.ndarray], np.ndarray]
+Player = Union[int, Callable[[np.ndarray, np.ndarray], np.ndarray], "Thinker"]
+
+
+class Thinker:
+    """An agent that searches before each move, with its own network playing the playouts."""
+
+    def __init__(self, agent, playouts: int, oracle: bool = False):
+        from .engine import Net
+        from .model import actor_weights
+
+        self.net, self.playouts, self.oracle = Net(actor_weights(agent), agent.width), playouts, oracle
 
 
 def interval(p: float, clusters: np.ndarray) -> tuple[float, float]:
@@ -33,7 +43,8 @@ def duel(player: Player, others: Sequence[Player] | Player, players: int, deals:
             env.reset(i, players, (seed + d * 7919) & 0xFFFFFFFF)
             who[i] = [(s - k) % players for s in range(players)]
     learned = [k for k, c in enumerate(cast) if callable(c)]
-    level_of = np.array([-1 if callable(c) else c for c in cast], np.int32)
+    thinkers = [k for k, c in enumerate(cast) if isinstance(c, Thinker)]
+    level_of = np.array([c if isinstance(c, int) else -1 for c in cast], np.int32)
     winner = np.zeros(n, np.int32)
     length = np.zeros(n, np.int32)
     rows = np.arange(n)
@@ -47,6 +58,11 @@ def duel(player: Player, others: Sequence[Player] | Player, players: int, deals:
             i = np.flatnonzero(live & (actor == k))
             if len(i):
                 action[i] = cast[k](env.obs[i], env.mask[i])  # type: ignore[operator]
+        for k in thinkers:
+            use = live & (actor == k)
+            if use.any():
+                c = cast[k]
+                action[use] = env.guided(c.net, c.playouts, use, c.oracle)[2][use]  # type: ignore[union-attr]
         env.step(action, restart=False)
         length += live
         over = live & (env.done > 0)

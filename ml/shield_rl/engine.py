@@ -48,10 +48,28 @@ _lib.sh_step.argtypes = [_p] * 5 + [C.c_int]
 _lib.sh_search.argtypes = [_p, C.c_int, C.c_int, _p, _p]
 _lib.sh_dump.argtypes = [_p, C.c_int, _p]
 _lib.sh_apply.argtypes = [_p, C.c_int, C.c_int, C.c_int]
+_lib.sh_net.restype = C.c_void_p
+_lib.sh_net.argtypes = [_p, C.c_int]
+_lib.sh_net_free.argtypes = [_p]
+_lib.sh_guided.argtypes = [_p, _p, _p, C.c_int, C.c_int, _p, _p, _p]
 
 OBS = _lib.sh_obs()
 NACT = _lib.sh_actions()
 GLOBAL, OPP, NOPP = 36, 16, 7
+
+
+class Net:
+    """A copy of an agent's actor inside the C++ engine (weights from model.actor_weights)."""
+
+    def __init__(self, weights: np.ndarray, width: int):
+        weights = np.ascontiguousarray(weights, np.float32)
+        self._h = _lib.sh_net(weights.ctypes.data, width)
+        assert self._h, "network too wide for the engine"
+
+    def __del__(self):
+        if getattr(self, "_h", None):
+            _lib.sh_net_free(self._h)
+            self._h = None
 
 
 class Games:
@@ -95,6 +113,14 @@ class Games:
         action = np.full(self.count, -1, np.int32)
         _lib.sh_search(self._h, playouts, level, q.ctypes.data, action.ctypes.data)
         return q, action
+
+    def guided(self, net: Net, playouts: int, use: np.ndarray | None = None, oracle: bool = False) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Search guided by `net`: value of the moves tried, the network's own probabilities, chosen move."""
+        q, prior = np.full((self.count, NACT), np.nan), np.zeros((self.count, NACT), np.float32)
+        action = np.full(self.count, -1, np.int32)
+        use = np.ones(self.count, np.uint8) if use is None else use.astype(np.uint8)
+        _lib.sh_guided(self._h, net._h, use.ctypes.data, playouts, int(oracle), q.ctypes.data, prior.ctypes.data, action.ctypes.data)
+        return q, prior, action
 
     def dump(self, i: int, players: int) -> np.ndarray:
         out = np.zeros(10 + 8 * players + 4, np.int32)

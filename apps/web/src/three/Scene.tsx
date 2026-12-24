@@ -12,7 +12,7 @@ import { Seat } from './Seat';
 import { Piles, TableSurface } from './Table';
 import { AimRibbon, Arms } from './Arms';
 import { Room } from './Room';
-import { TurnSpark } from './TurnMark';
+import { TurnLamp, turnLight } from './TurnMark';
 import { stage } from './stage';
 
 function Seats() {
@@ -76,8 +76,8 @@ function Lights() {
   useFrame((_, dt) => {
     dim.current += (stage.dim - dim.current) * (1 - Math.exp(-dt * 9));
     const d = dim.current;
-    if (lamp.current) lamp.current.intensity = 250 * (1 - d * 0.42);
-    if (ambient.current) ambient.current.intensity = 0.42 * (1 - d * 0.35);
+    if (lamp.current) lamp.current.intensity = 250 * (1 - d * 0.42) * (1 - turnLight.on * (1 - d) * 0.38);
+    if (ambient.current) ambient.current.intensity = 0.42 * (1 - d * 0.35) * (1 - turnLight.on * (1 - d) * 0.25);
     if (duel.current) {
       const g = stage.guard;
       duel.current.intensity = d * (isPortrait() ? 5 : 20);
@@ -148,7 +148,7 @@ export function Scene() {
       <Room />
       <TableSurface />
       <Piles />
-      <TurnSpark />
+      <TurnLamp />
       <Seats />
       <Aim />
       <Arms />

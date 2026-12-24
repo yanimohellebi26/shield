@@ -1,4 +1,4 @@
-import { MAX_PLAYERS, MIN_PLAYERS, withoutNames, type Command, type GameRecord, type RuleOptions } from '@shield/engine';
+import { BOT_LEVELS, MAX_PLAYERS, MIN_PLAYERS, withoutNames, type BotLevel, type Command, type GameRecord, type RuleOptions } from '@shield/engine';
 
 /** Far above any real game (8 players: about 50 turns); bounds the replay of an untrusted record. */
 export const MAX_MOVES = 2000;
@@ -60,6 +60,9 @@ export function parseLocalRecord(x: unknown): { ok: true; rec: GameRecord } | { 
   if ([...kinds.values()].filter((k) => k === 'human').length !== 1) return bad('players: exactly one human expected');
   if (winner !== null && !(typeof winner === 'string' && kinds.has(winner))) return bad('winner');
 
+  if (x.level !== undefined && !BOT_LEVELS.includes(x.level as BotLevel)) return bad('level');
+  const level = x.level as BotLevel | undefined;
+
   const rules: Record<string, unknown> = {};
   if (x.rules !== undefined) {
     if (!isObject(x.rules)) return bad('rules');
@@ -82,5 +85,5 @@ export function parseLocalRecord(x: unknown): { ok: true; rec: GameRecord } | { 
   if (!moves.some((m) => m.by === 'human')) return bad('moves: no human move');
 
   const players = withoutNames([...kinds].map(([pid, kind]) => ({ id: pid, name: '', kind })));
-  return { ok: true, rec: { v: 1, id, source: 'local', startedAt, endedAt, seed, rules, players, moves, winner, finished } };
+  return { ok: true, rec: { v: 1, id, source: 'local', startedAt, endedAt, seed, rules, ...(level ? { level } : {}), players, moves, winner, finished } };
 }

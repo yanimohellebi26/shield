@@ -38,6 +38,15 @@ const BOT_NAMES = ['Aria', 'Bastion', 'Corvin', 'Dahlia', 'Eskel', 'Freya', 'Gar
 const TURN_LIMIT_MS = 60_000;
 const ABSENT_TURN_MS = 20_000;
 const RECONNECT_SECONDS = 120;
+/** Open tables (quick play): strangers, so shorter turns, no host, and games that start by themselves. */
+const OPEN_SEATS = 4;
+const OPEN_TURN_MS = 35_000;
+const OPEN_WAIT_MS = 20_000;
+const OPEN_FULL_MS = 4000;
+const OPEN_NEXT_MS = 25_000;
+/** After this many turns in a row without an answer, the bot stops waiting for that person. */
+const MISSED_TURNS = 2;
+const MISSED_TURN_MS = 5000;
 /** Test hook: SHIELD_TIME_SCALE=0.01 makes waits (animations, bots, turn limits) 100× shorter. */
 const timeScale = () => Number(process.env.SHIELD_TIME_SCALE ?? 1);
 
@@ -53,6 +62,8 @@ interface Human {
   droppedAt?: number;
   /** Engine player id in the current game; absent while waiting for the next game. */
   playerId?: string;
+  /** Turns in a row the bot had to play for them although they are connected. */
+  missed?: number;
   /** Last chat message time (rate limit). */
   chatAt?: number;
   /** Secret kept by the browser so the same person can take their seat back after a long absence. */
@@ -70,9 +81,19 @@ export interface LobbyMessage {
   isHost: boolean;
   /** You joined during a game and will play in the next one. */
   waiting: boolean;
+  /** Quick-play table: no host, reactions only, the next game starts by itself. */
+  open: boolean;
+  /** Open tables between games: milliseconds before the next one starts. */
+  startsIn: number | null;
   /** False as soon as one person at the table refuses to have games recorded. */
   recorded: boolean;
   players: { name: string; you: boolean; host: boolean; connected: boolean; waiting: boolean }[];
+}
+
+/** Sent when a person has to act: how long they have before the bot plays for them. */
+export interface ClockMessage {
+  player: string;
+  ms: number;
 }
 
 export interface ChatMessage {
@@ -163,22 +184,27 @@ export class ShieldRoom extends Room {
   private record: GameRecord | null = null;
   private startedAt = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private open = false;
+  private openTimer: ReturnType<typeof setTimeout> | undefined;
+  private opensAt = 0;
 
-  onCreate(options: { seats?: number }) {
+  onCreate(options: { seats?: number; open?: boolean }) {
     this.roomId = newCode();
-    this.seats = this.clampSeats(options?.seats ?? 4);
+    this.open = options?.open === true;
+    if (this.open) this.maxClients = OPEN_SEATS;
+    this.seats = this.open ? OPEN_SEATS : this.clampSeats(options?.seats ?? 4);
     this.autoDispose = true;
 
     this.onMessage('seats', (client, n: unknown) => {
-      if (!this.isHost(client) || this.game || typeof n !== 'number') return;
+      if (this.open || !this.isHost(client) || this.game || typeof n !== 'number') return;
       this.seats = Math.max(this.clampSeats(n), this.humans.length);
       this.sendLobby();
     });
     this.onMessage('start', (client) => {
-      if (this.isHost(client) && !this.game) this.startGame();
+      if (!this.open && this.isHost(client) && !this.game) this.startGame();
     });
     this.onMessage('rematch', (client) => {
-      if (this.isHost(client) && this.game?.phase === 'over') this.startGame();
+      if (!this.open && this.isHost(client) && this.game?.phase === 'over') this.startGame();
     });
     this.onMessage('cmd', (client, cmd: unknown) => this.onCommand(client, cmd));
     this.onMessage('record', (client, ok: unknown) => {
@@ -212,6 +238,10 @@ export class ShieldRoom extends Room {
     if (!this.game && this.humans.length > this.seats) this.seats = this.humans.length;
     if (this.present().length >= MAX_PLAYERS) void this.lock();
     this.log(`join #${this.arrivals}${this.game && this.game.phase !== 'over' ? ' (waits for the next game)' : ''}`);
+    if (this.open && (!this.game || this.game.phase === 'over')) {
+      const full = this.present().length >= OPEN_SEATS;
+      if (full || !this.opensAt) this.openIn(full ? OPEN_FULL_MS : OPEN_WAIT_MS);
+    }
     this.sendLobby();
     // Someone arriving after the end sees the final table until the rematch.
   }
@@ -260,6 +290,7 @@ export class ShieldRoom extends Room {
 
   onDispose() {
     clearTimeout(this.timer);
+    clearTimeout(this.openTimer);
     // A table closed mid-game is still worth keeping.
     if (this.record && !this.record.finished && this.record.moves.some((m) => m.by === 'human')) {
       this.record.endedAt = new Date().toISOString();
@@ -269,12 +300,27 @@ export class ShieldRoom extends Room {
 
   // ------------------------------------------------------------------ game flow
 
+  /** Open tables: the next game starts by itself after `ms`, with bots in the free seats. */
+  private openIn(ms: number) {
+    clearTimeout(this.openTimer);
+    this.opensAt = Date.now() + ms * timeScale();
+    this.openTimer = setTimeout(() => {
+      this.opensAt = 0;
+      // Someone who let the bot finish their game is not watching: free the seat.
+      for (const h of this.present()) if ((h.missed ?? 0) >= MISSED_TURNS) this.client(h)?.leave(4000);
+      if (this.present().some((h) => h.connected && (h.missed ?? 0) < MISSED_TURNS)) this.startGame();
+    }, ms * timeScale());
+  }
+
   private startGame() {
     clearTimeout(this.timer);
     // People who left during the last game drop out; those waiting take a seat, even past the
     // number the host chose.
     this.humans = this.humans.filter((h) => !h.sessionId.startsWith('left:'));
-    for (const h of this.humans) h.playerId = undefined;
+    for (const h of this.humans) {
+      h.playerId = undefined;
+      h.missed = 0;
+    }
     this.seats = this.clampSeats(Math.max(this.seats, this.humans.length));
     const bots = [...BOT_NAMES].sort(() => Math.random() - 0.5);
     const players = Array.from({ length: Math.max(this.seats, MIN_PLAYERS) }, (_, i) => {
@@ -290,6 +336,8 @@ export class ShieldRoom extends Room {
     this.startedAt = Date.now();
     if (this.present().length >= MAX_PLAYERS) void this.lock();
     else void this.unlock();
+    // Quick play must not send anyone into a running game; coming back with the code still works.
+    if (this.open) void this.setPrivate(true);
     for (const h of this.humans) {
       const c = this.client(h);
       if (c && h.playerId) c.send('start', this.payloadFor(h.playerId, []));
@@ -302,6 +350,7 @@ export class ShieldRoom extends Room {
   private onCommand(client: Client, raw: unknown) {
     const h = this.human(client.sessionId);
     if (!this.game || !h?.playerId || !isCommand(raw)) return;
+    h.missed = 0;
     // The engine decides who may act now (life replacement is allowed on anyone's turn).
     this.play(h.playerId, delocalize(raw, h.playerId), 'human');
   }
@@ -313,7 +362,8 @@ export class ShieldRoom extends Room {
     if (h.chatAt && now - h.chatAt < CHAT_GAP_MS) return;
     const m = raw as { text?: unknown; reaction?: unknown };
     const reaction = REACTIONS.find((r) => r === m.reaction);
-    const text = typeof m.text === 'string' ? m.text.replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX) : '';
+    // Strangers only exchange the ready-made reactions.
+    const text = typeof m.text === 'string' && !this.open ? m.text.replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX) : '';
     if (!reaction && !text) return;
     h.chatAt = now;
     for (const x of this.humans) {
@@ -350,7 +400,13 @@ export class ShieldRoom extends Room {
       const c = this.client(h);
       if (c && h.playerId) c.send('update', this.payloadFor(h.playerId, events));
     }
-    if (this.game.phase === 'over') this.sendLobby();
+    if (this.game.phase === 'over') {
+      if (this.open) {
+        void this.setPrivate(false);
+        this.openIn(OPEN_NEXT_MS + animationMs(events));
+      }
+      this.sendLobby();
+    }
     this.scheduleNext(undefined, animationMs(events));
   }
 
@@ -365,10 +421,16 @@ export class ShieldRoom extends Room {
     const pid = actorOf(g);
     const h = this.humans.find((x) => x.playerId === pid);
     const autoplay = !h || !h.connected;
-    const delay = autoplay ? animation + (h ? Math.max(humanLimit ?? 0, ABSENT_TURN_MS) : 700) : animation + (humanLimit ?? TURN_LIMIT_MS);
+    const delay = autoplay ? animation + (h ? Math.max(humanLimit ?? 0, ABSENT_TURN_MS) : 700) : animation + (humanLimit ?? ((h?.missed ?? 0) >= MISSED_TURNS ? MISSED_TURN_MS : this.open ? OPEN_TURN_MS : TURN_LIMIT_MS));
+    if (!autoplay) {
+      for (const x of this.humans) {
+        if (x.playerId) this.client(x)?.send('clock', localize({ player: pid, ms: delay * timeScale() } satisfies ClockMessage, x.playerId));
+      }
+    }
     this.timer = setTimeout(() => {
       const now = this.game;
       if (!now || now.phase === 'over' || actorOf(now) !== pid) return;
+      if (h?.connected) h.missed = (h.missed ?? 0) + 1;
       this.play(pid, chooseBotCommand(viewFor(now, pid), legalCommands(now, pid)), h ? 'auto' : 'bot');
     }, delay * timeScale());
   }
@@ -407,6 +469,8 @@ export class ShieldRoom extends Room {
         started: !!this.game,
         isHost: h === host,
         waiting: this.isWaiting(h),
+        open: this.open,
+        startsIn: this.opensAt ? Math.max(0, this.opensAt - Date.now()) : null,
         recorded: this.isRecorded(),
         players: this.present().map((x) => ({ name: x.name, you: x === h, host: x === host, connected: x.connected, waiting: this.isWaiting(x) })),
       };

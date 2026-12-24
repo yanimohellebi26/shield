@@ -1,10 +1,14 @@
+import { useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import type * as THREE from 'three';
 import { isHidden, type PlayerView } from '@shield/engine';
 import { CHARGE_SPIN, FLAT, slotPos, type SeatLayout, type Slot } from '../game/layout';
 import { LOCAL_ID, useGame } from '../game/store';
 import { lifeCards } from '../game/lifeCards';
 import { Card3D } from './Card3D';
 import { matTexture } from './textures';
-import { SeatMark } from './TurnMark';
+import { SeatMark, TargetGlow } from './TurnMark';
+import { stage } from './stage';
 import { t } from '../ui/i18n';
 import { useLang } from '../ui/prefs';
 
@@ -57,14 +61,24 @@ export function Seat({ player, seat }: { player: PlayerView; seat: SeatLayout })
   const shownLife = dealing ? player.life : lifeCards(player.life, ov.hp[player.id] ?? player.hp);
   const aimed = useGame((st) => st.aim === player.id);
   const mark = targetable ? (targeting === 'attack' ? 'attack' : 'shield') : active && !targeting ? 'turn' : null;
+  // The player whose turn it is holds their cards slightly above the cloth; an aimed target too.
+  const cards = useRef<THREE.Group>(null);
+  const raised = (active && !targeting) || (targetable && aimed);
+  useFrame((_, dt) => {
+    if (!cards.current) return;
+    const goal = raised ? 0.16 * (1 - stage.dim) : 0;
+    cards.current.position.y += (goal - cards.current.position.y) * (1 - Math.exp(-dt * 10));
+  });
 
   return (
     <group>
+      {targetable && <TargetGlow seat={seat} kind={targeting === 'attack' ? 'attack' : 'shield'} aimed={aimed} />}
       {mark && <SeatMark seat={seat} kind={mark} aimed={targetable && aimed} />}
       {(['life0', 'life1', 'shield', 'charge'] as Slot[]).map((s) => (
         <Mat key={s} seat={seat} slot={s} />
       ))}
 
+      <group ref={cards}>
       {!ov.hideLife[player.id] &&
         shownLife.map((c, i) => (
           <FlatCard key={c.id} seat={seat} slot={i === 0 ? 'life0' : 'life1'} stack={i === 2 ? 1 : 0}>
@@ -96,10 +110,12 @@ export function Seat({ player, seat }: { player: PlayerView; seat: SeatLayout })
         Array.from({ length: player.chargeCount }, (_, i) => (
           <FlatCard key={i} seat={seat} slot="charge" stack={i}>
             <group rotation-y={Math.PI} rotation-z={CHARGE_SPIN + (i % 2 ? 1 : -1) * 0.04 * Math.min(i, 3)}>
-              <Card3D card={null} glow={i === player.chargeCount - 1 ? '#ffb347' : null} glowStrength={0.35 + 0.15 * player.chargeCount} />
+              <Card3D card={null} />
             </group>
           </FlatCard>
         ))}
+
+      </group>
 
       {/* Click/hover area for choosing a target. */}
       <mesh

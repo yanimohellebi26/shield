@@ -11,7 +11,7 @@ import { useLang } from './prefs';
 import { useTargetNumbers } from './Hud';
 import { IconAttack, IconCharge, IconClose, IconLifeSwap, IconOut, IconShieldValue, IconSwapShield } from './icons';
 
-function Anchored({ pos, className, children, onClick, title }: { pos: Vec3; className?: string; children: React.ReactNode; onClick?: () => void; title?: string }) {
+export function Anchored({ pos, className, children, onClick, title }: { pos: Vec3; className?: string; children: React.ReactNode; onClick?: () => void; title?: string }) {
   const ref = useAnchor(pos);
   return (
     <div ref={ref} className={`anchored ${className ?? ''}`} onClick={onClick} title={title}>

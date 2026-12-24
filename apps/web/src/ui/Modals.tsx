@@ -5,7 +5,7 @@ import { setMotion, useLang, useMotion } from './prefs';
 import { play, setSoundEnabled, setVolume, useSoundPrefs } from '../audio/sound';
 import { IconAttack, IconCharge, IconClose, IconNewShield, IconSwapShield } from './icons';
 
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', key);

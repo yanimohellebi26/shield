@@ -15,6 +15,8 @@ export function ChatPanel({ embedded = false }: { embedded?: boolean }) {
   useLang();
   const chat = useGame((s) => s.chat);
   const setOpen = useGame((s) => s.setChatOpen);
+  // Strangers at an open table only exchange the ready-made reactions.
+  const closed = useGame((s) => !!s.table?.open);
   const [text, setText] = useState('');
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -51,7 +53,7 @@ export function ChatPanel({ embedded = false }: { embedded?: boolean }) {
           </button>
         ))}
       </div>
-      <form
+      {!closed && <form
         className="chat-input"
         onSubmit={(e) => {
           e.preventDefault();
@@ -62,7 +64,7 @@ export function ChatPanel({ embedded = false }: { embedded?: boolean }) {
         <button className="ghost" type="submit" disabled={!text.trim()}>
           {t('chat.send')}
         </button>
-      </form>
+      </form>}
     </div>
   );
 }

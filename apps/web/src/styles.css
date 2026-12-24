@@ -267,10 +267,7 @@ kbd {
   place-items: center;
   padding: 24px 16px;
   overflow: auto;
-  background:
-    radial-gradient(ellipse at 50% 42%, rgba(30, 86, 72, 0.9) 0%, rgba(14, 44, 37, 0.85) 38%, transparent 72%),
-    radial-gradient(ellipse at 50% 120%, rgba(90, 55, 25, 0.35), transparent 55%),
-    var(--bg);
+  background: var(--bg) url('/art/lobby.webp') center right / cover no-repeat;
 }
 .lobby-card {
   width: min(440px, 100%);
@@ -1444,6 +1441,125 @@ kbd {
   100% {
     opacity: 0;
     transform: translateY(10px);
+  }
+}
+
+/* ================================================================ clash */
+
+/* Labels pinned to the cloth would float over the raised shield and the cards. */
+.pile-label,
+.shield-tag {
+  transition: opacity 0.2s;
+}
+.dueling .pile-label,
+.dueling .shield-tag {
+  opacity: 0;
+}
+.target-preview.attack b {
+  margin-right: 6px;
+}
+
+.clash {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 66px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  background: var(--panel-bg);
+  border: 1px solid var(--line);
+  box-shadow: var(--panel-edge), var(--drop);
+  pointer-events: none;
+}
+.clash > img {
+  width: 38px;
+}
+.clash-side {
+  display: flex;
+  flex-direction: column;
+  min-width: 92px;
+}
+.clash-side.attack {
+  text-align: right;
+  padding-right: 12px;
+  border-right: 1px solid var(--line);
+}
+.clash-name {
+  color: var(--muted);
+  font-size: 13px;
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.clash-sum {
+  white-space: nowrap;
+}
+.clash-sum small {
+  color: var(--ink);
+  font-size: 15px;
+  margin-right: 6px;
+}
+.clash-sum b {
+  display: inline-block;
+  font: 900 34px/1 var(--display);
+  animation: clash-in 0.22s ease-out;
+}
+.clash .attack b {
+  color: #f08a5c;
+}
+.clash .shield b {
+  color: #a9cdfa;
+}
+.clash.blocked .attack,
+.clash.pierced .shield,
+.clash.fatal .shield {
+  opacity: 0.5;
+}
+@keyframes clash-in {
+  from {
+    transform: scale(1.5);
+  }
+}
+.tile-arms {
+  width: 13px;
+  margin-right: 4px;
+  vertical-align: -3px;
+}
+@media (min-width: 900px) {
+  .lobby {
+    justify-items: start;
+    padding-left: clamp(40px, 9vw, 170px);
+  }
+}
+@media (max-width: 760px) {
+  .lobby {
+    background-image: linear-gradient(rgba(8, 6, 4, 0.35), rgba(8, 6, 4, 0.7)), url('/art/lobby-phone.webp');
+    background-position: center;
+  }
+  .clash {
+    top: calc(env(safe-area-inset-top, 0px) + 82px);
+    padding: 5px 10px;
+    gap: 8px;
+  }
+  .preview-more {
+    display: none;
+  }
+  .target-preview.attack b {
+    margin-right: 0;
+  }
+  .clash > img {
+    width: 28px;
+  }
+  .clash-side {
+    min-width: 72px;
+  }
+  .clash-sum b {
+    font-size: 26px;
   }
 }
 

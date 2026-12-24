@@ -7,6 +7,8 @@ import { setPortrait } from './game/layout';
 import { useGame } from './game/store';
 import { Scene } from './three/Scene';
 import { preloadCardArt } from './three/textures';
+import { loadEmblems } from './game/heraldry';
+import { preloadArms } from './three/Arms';
 import { Hud, Lobby, WaitingRoom } from './ui/Hud';
 import { online } from './net/online';
 import { wakeServer } from './net/server';
@@ -24,6 +26,8 @@ document.documentElement.lang = getLang();
 void online.resume();
 // The free game server sleeps when idle: wake it now, so it is ready if an online table is wanted.
 void wakeServer();
+// Models load behind the lobby, so the first attack finds them ready.
+preloadArms();
 // Browsers start audio only after a user gesture.
 for (const ev of ['pointerdown', 'keydown'] as const) window.addEventListener(ev, unlockAudio, { passive: true });
 
@@ -56,7 +60,7 @@ function App() {
   // Card faces are drawn on canvases, so the fonts must be loaded first.
   const [fontsReady, setFontsReady] = useState(false);
   useEffect(() => {
-    Promise.all([document.fonts.load("800 64px 'Alegreya SC'"), document.fonts.load("500 16px 'Alegreya Sans'"), document.fonts.load("800 16px 'Alegreya Sans'"), preloadCardArt()])
+    Promise.all([document.fonts.load("800 64px 'Alegreya SC'"), document.fonts.load("500 16px 'Alegreya Sans'"), document.fonts.load("800 16px 'Alegreya Sans'"), preloadCardArt(), loadEmblems()])
       .catch(() => undefined)
       .finally(() => setFontsReady(true));
   }, []);

@@ -71,7 +71,7 @@ function BrassStuds({ portrait }: { portrait: boolean }) {
 
 /**
  * The table: embroidered felt, a brass inlay at the felt edge, a padded leather rail and a
- * lacquered wooden rim, standing over a dark floor.
+ * lacquered wooden rim.
  */
 export function TableSurface() {
   const portrait = useGame((s) => s.portrait);
@@ -112,10 +112,6 @@ export function TableSurface() {
         <meshPhysicalMaterial color="#2a130b" roughness={0.78} bumpMap={leatherBump} bumpScale={0.4} sheen={0.6} sheenColor="#6b3a22" sheenRoughness={0.5} />
       </mesh>
       <BrassStuds portrait={portrait} />
-      <mesh rotation-x={-Math.PI / 2} position-y={-0.6} receiveShadow>
-        <planeGeometry args={[80, 80]} />
-        <meshStandardMaterial color="#07090d" roughness={1} />
-      </mesh>
     </group>
   );
 }

@@ -16,9 +16,11 @@ import {
   type GameView,
 } from '@shield/engine';
 import type { Vec3 } from './layout';
+import type { WeaponKind } from './arsenal';
 import type { ChatMessage, LobbyInfo } from '../net/online';
 import { t, tYou } from '../ui/i18n';
 import { recordingAllowed } from '../ui/prefs';
+import { resetStage } from '../three/stage';
 
 export const LOCAL_ID = 'you';
 
@@ -54,6 +56,32 @@ export interface Popup {
   kind: 'damage' | 'blocked' | 'info' | 'heal';
 }
 
+/** Wood thrown off a shield: splinters, and the whole shield in pieces when its owner is out. */
+export interface Wreck {
+  id: number;
+  pos: Vec3;
+  seat: number;
+  whole: boolean;
+  /** 0..1: how hard the blow was. */
+  power: number;
+  /** Direction of the blow on the table (x, z). */
+  dir: [number, number];
+  scale: number;
+}
+
+/** The sum shown while an attack plays: its cards one by one, then the shield it meets. */
+export interface Clash {
+  attacker: string;
+  target: string;
+  parts: number[];
+  attack: number;
+  weapon: WeaponKind;
+  /** Null until the shield card is turned over. */
+  shield: number | null;
+  outcome: 'blocked' | 'pierced' | 'fatal' | null;
+  damage: number;
+}
+
 export interface Burst {
   id: number;
   pos: Vec3;
@@ -71,6 +99,8 @@ export interface Overrides {
   hideLife: Record<string, boolean>;
   hp: Record<string, number>;
   shieldCard: Record<string, Card>;
+  /** Wooden shields destroyed in this batch. */
+  shattered: Record<string, boolean>;
   discardCount: number | null;
   /** Card shown on top of the discard pile once a flying card has landed there. */
   discardTop: Card | null;
@@ -83,6 +113,7 @@ const noOverrides = (): Overrides => ({
   hideLife: {},
   hp: {},
   shieldCard: {},
+  shattered: {},
   discardCount: null,
   discardTop: null,
   deckDelta: 0,
@@ -149,6 +180,11 @@ interface Store {
   flyers: Record<string, FlyerSpec>;
   popups: Popup[];
   bursts: Burst[];
+  wrecks: Wreck[];
+  clash: Clash | null;
+  /** Opponent under the pointer while choosing a target. */
+  aim: string | null;
+  setAim: (id: string | null) => void;
   shake: number;
   /** True while the opening shuffle and deal play. */
   dealing: boolean;
@@ -204,6 +240,7 @@ function openingState(view: GameView): Partial<Store> {
   const dealt = view.players.reduce((t, p) => t + p.life.length + (p.shield ? 1 : 0) + p.chargeCount, 0);
   const empty: GameView = { ...view, deckCount: view.deckCount + dealt, players: view.players.map((p) => ({ ...p, life: [], shield: null, chargeCount: 0 })) };
   generation++;
+  resetStage();
   return {
     screen: 'game',
     shown: empty,
@@ -213,6 +250,9 @@ function openingState(view: GameView): Partial<Store> {
     flyers: {},
     popups: [],
     bursts: [],
+    wrecks: [],
+    clash: null,
+    aim: null,
     dealing: true,
     ov: noOverrides(),
     stats: noStats(),
@@ -242,6 +282,9 @@ export const useGame = create<Store>((set, get) => ({
   flyers: {},
   popups: [],
   bursts: [],
+  wrecks: [],
+  clash: null,
+  aim: null,
   shake: 0,
   dealing: false,
   stats: noStats(),
@@ -276,7 +319,7 @@ export const useGame = create<Store>((set, get) => ({
     clearTimeout(botTimer);
     generation++;
     if (get().mode === 'online') void import('../net/online').then(({ online }) => online.leave());
-    set({ screen: 'lobby', mode: 'local', game: null, shown: null, table: null, legal: [], queue: [], busy: false, flyers: {}, popups: [], bursts: [], dealing: false, chat: [], chatUnread: 0, chatOpen: false, netStatus: 'idle' });
+    set({ screen: 'lobby', mode: 'local', game: null, shown: null, table: null, legal: [], queue: [], busy: false, flyers: {}, popups: [], bursts: [], wrecks: [], clash: null, aim: null, dealing: false, chat: [], chatUnread: 0, chatOpen: false, netStatus: 'idle' });
   },
 
   send(cmd, actor = LOCAL_ID) {
@@ -334,11 +377,16 @@ export const useGame = create<Store>((set, get) => ({
   onOnlineResume(view, legal) {
     // Back after a reload or a dropped connection: show the table as it is now, no replay.
     generation++;
-    set({ mode: 'online', screen: 'game', shown: view, legal, queue: [], busy: false, flyers: {}, ov: noOverrides(), dealing: false, focus: view.current });
+    set({ mode: 'online', screen: 'game', shown: view, legal, queue: [], busy: false, flyers: {}, wrecks: [], clash: null, aim: null, ov: noOverrides(), dealing: false, focus: view.current });
+    resetStage();
+  },
+
+  setAim(id) {
+    if (get().aim !== id) set({ aim: id });
   },
 
   setTargeting(t) {
-    set({ targeting: t });
+    set({ targeting: t, aim: null });
   },
 
   pickTarget(id) {
@@ -374,7 +422,8 @@ async function pump() {
     if (gen !== generation) return;
   }
   // Nothing in flight survives the commit.
-  useGame.setState({ flyers: {} });
+  useGame.setState({ flyers: {}, clash: null });
+  resetStage();
   const wasMine = useGame.getState().shown?.current === LOCAL_ID && useGame.getState().shown?.phase === 'action' && !useGame.getState().dealing;
   useGame.setState({ shown: next!.view, ov: noOverrides(), busy: false, dealing: false });
   const v = next!.view;

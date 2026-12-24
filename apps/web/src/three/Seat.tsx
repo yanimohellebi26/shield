@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { isHidden, type PlayerView } from '@shield/engine';
@@ -68,7 +68,7 @@ export function Seat({ player, seat }: { player: PlayerView; seat: SeatLayout })
   const focus = useGame((s) => s.focus);
   const targeting = useGame((s) => s.targeting);
   const pickTarget = useGame((s) => s.pickTarget);
-  const [hover, setHover] = useState(false);
+  const setAim = useGame((s) => s.setAim);
 
   const isLocal = player.id === LOCAL_ID;
   const active = focus === player.id && !player.eliminated;
@@ -131,11 +131,11 @@ export function Seat({ player, seat }: { player: PlayerView; seat: SeatLayout })
         onPointerOver={(e) => {
           if (!targetable) return;
           e.stopPropagation();
-          setHover(true);
+          setAim(player.id);
           document.body.style.cursor = 'pointer';
         }}
         onPointerOut={() => {
-          setHover(false);
+          if (targetable) setAim(null);
           document.body.style.cursor = '';
         }}
         onClick={(e) => {

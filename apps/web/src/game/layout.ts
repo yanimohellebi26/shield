@@ -141,3 +141,41 @@ export const FLAT = -Math.PI / 2;
 export const PRESENT = -0.55;
 export const FACE_UP = 0;
 export const FACE_DOWN = Math.PI;
+
+/** Resting place of a player's wooden shield: left of their cards, or above them on a phone. */
+export function shieldRest(seat: SeatLayout): Vec3 {
+  if (portrait) return [seat.pos[0] - 1.75, 0.02, seat.pos[2] - 1.5];
+  return [seat.pos[0] - 2.42 * seat.scale, 0.02, seat.pos[2] - 0.1];
+}
+
+/** Size of a resting shield; phones show the opponents as tiles, without one. */
+export function shieldRestScale(seat: SeatLayout): number {
+  if (seat.tile) return 0;
+  return portrait ? 0.95 : Math.min(0.8, seat.scale * 0.92);
+}
+
+/** Phones look straight down on the table: shields lie further back to show their arms. */
+export const shieldLean = (): number => (portrait ? -0.8 : 0);
+
+/** Where the attack cards are turned over: in front of the attacker, clear of the top panel. */
+export function attackShow(seat: SeatLayout, offset = 0): Vec3 {
+  if (portrait) return hoverPos(seat, offset);
+  return [seat.pos[0] * 0.55 + offset, 1.9, seat.pos[2] < -1 ? -1.1 : seat.pos[2] * 0.4 + 0.2];
+}
+
+/** Where a raised shield takes the blow, and where the weapon starts from. */
+export function duelPoints(attacker: SeatLayout, target: SeatLayout): { guard: Vec3; from: Vec3 } {
+  if (portrait) {
+    // Phones: the tiles cover the edges, so the blow lands on the free felt in front of them.
+    const guard: Vec3 = target.tile ? [target.pos[0] * 0.3, 0, -4.3] : [0.2, 0, 0.2];
+    const from: Vec3 = attacker.tile ? [attacker.pos[0] * 0.5, 0, target.tile ? -1.4 : -4.6] : [0, 0, -0.4];
+    return { guard, from };
+  }
+  const [x, , z] = slotPos(target, 'shield');
+  const dx = attacker.pos[0] - x;
+  const dz = attacker.pos[2] - z;
+  const d = Math.hypot(dx, dz) || 1;
+  const guard: Vec3 = [x + (dx / d) * 0.95, 0, z + (dz / d) * 0.95];
+  const reach = Math.min(d - 1.2, 3.9);
+  return { guard, from: [x + (dx / d) * reach, 0, z + (dz / d) * reach] };
+}

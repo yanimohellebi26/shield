@@ -4,6 +4,7 @@ import gsap from 'gsap';
 import * as THREE from 'three';
 import { useGame, type Burst, type FlyerSpec } from '../game/store';
 import { reducedMotion } from '../ui/prefs';
+import { stage } from './stage';
 import { Card3D } from './Card3D';
 
 /** One card in flight: position on a quadratic arc, plus tilt, flip, spin and scale tweens. */
@@ -137,6 +138,8 @@ export function CameraRig() {
   const shake = useGame((s) => s.shake);
   const trauma = useRef(0);
   const last = useRef(shake);
+  // Smoothed duel framing: k = how close, x and z = where the blow lands.
+  const near = useRef({ k: 0, x: 0, z: 0 });
 
   useFrame((_, dt) => {
     if (shake !== last.current) {
@@ -157,11 +160,25 @@ export function CameraRig() {
       base = new THREE.Vector3(0, 15.2 * fit, 11.4 * Math.min(fit, 1.35));
       look = 1.9;
     }
+    const n = near.current;
+    const ease = 1 - Math.exp(-dt * 7);
+    n.k += (stage.camera.k - n.k) * ease;
+    if (stage.camera.k > 0) {
+      n.x += (stage.camera.x - n.x) * ease;
+      n.z += (stage.camera.z - n.z) * ease;
+    }
+    // Lean in towards the duel, lower than the usual view so that weapon and shield stand up.
+    const lean = n.k * 0.5;
+    base.x += n.x * lean * 1.5;
+    base.y -= base.y * lean * 0.85;
+    base.z += (n.z * 0.6 - base.z * 0.12) * lean * 1.6;
+    const lookX = n.x * lean * 1.75;
+    look += (n.z - look) * lean * 1.5;
     const t = trauma.current;
     const k = reducedMotion() ? 0 : t * t * 0.22;
     const time = performance.now() / 1000;
     camera.position.set(base.x + Math.sin(time * 47) * k, base.y + Math.sin(time * 39) * k, base.z + Math.cos(time * 43) * k);
-    camera.lookAt(0, 0, look);
+    camera.lookAt(lookX, lean * 1.3, look);
     trauma.current = Math.max(0, t - dt * 1.8);
   });
   return null;

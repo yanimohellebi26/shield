@@ -6,3 +6,4 @@
 - **Table wood & leather textures** — Poly Haven (polyhaven.com), "American Walnut Veneer" and "Brown Leather", CC0 Public Domain.
 - **Weapons, stool, barrel, candlestick, goblet, stone floor** — Poly Haven (polyhaven.com), CC0 Public Domain: "Ornate Medieval Dagger", "Antique Estoc", "Wooden Axe 03", "Ornate Medieval Mace", "Ornate War Hammer", "Wooden Stool 01", "Wine Barrel 01", "Wooden Candlestick", "Brass Goblets", "Monastery Stone Floor". Reduced and exported by `tools/blender/armoury.py`, which also models the shield and its broken pieces.
 - **Heraldic animals and lobby picture** — generated for SHIELD with GPT Image 2.6 through Higgsfield; the coats of arms are painted from them in `apps/web/src/game/heraldry.ts`.
+- **Molten metal noise** — baked with FastNoise Lite (Jordan Peck and contributors, MIT licence) by `tools/noise/bake.mjs`.

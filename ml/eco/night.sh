@@ -26,5 +26,6 @@ for s in 1 2; do
   eco/run.sh noodds-$s 20 29633 $common --lo 4 --hi 4 --steps 1.5e8 --seed $s --blind
   sleep 30; finish full-$s noleague-$s noodds-$s
 done
-board --out results/ablation --search --players 4 $(for r in full noleague noodds; do for s in 1 2; do echo "$r$s=runs/$r-$s/last.pt"; done; done)
+# The agents come first: after --players they would be read as numbers.
+board $(for r in full noleague noodds; do for s in 1 2; do echo "$r$s=runs/$r-$s/last.pt"; done; done) --out results/ablation --search --players 4
 echo "$(date +%T) done"

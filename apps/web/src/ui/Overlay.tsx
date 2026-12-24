@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { isHidden, type Card, type PlayerView } from '@shield/engine';
+import { attackOdds, isHidden, type Card, type PlayerView } from '@shield/engine';
 import { CARD_H, isPortrait, slotPos, deckPos, discardPos, seatLayouts, type SeatLayout, type Vec3 } from '../game/layout';
 import { LOCAL_ID, useGame, type Popup } from '../game/store';
 import { useAnchor } from '../three/anchors';
 import { lifeCards } from '../game/lifeCards';
+import { armsUrl } from '../game/heraldry';
 import { cardUrl } from '../three/textures';
-import { t } from './i18n';
+import { getLang, t } from './i18n';
 import { useLang } from './prefs';
 import { useTargetNumbers } from './Hud';
 import { IconAttack, IconCharge, IconClose, IconLifeSwap, IconOut, IconShieldValue, IconSwapShield } from './icons';
@@ -15,6 +16,52 @@ function Anchored({ pos, className, children, onClick, title }: { pos: Vec3; cla
   return (
     <div ref={ref} className={`anchored ${className ?? ''}`} onClick={onClick} title={title}>
       {children}
+    </div>
+  );
+}
+
+/** What an attack on this player is worth, from public information only (engine, odds.ts). */
+function AttackPreview({ target }: { target: string }) {
+  const shown = useGame((s) => s.shown);
+  const odds = shown && attackOdds(shown, target);
+  if (!odds) return null;
+  const pct = Math.round(odds.pierce * 100);
+  return (
+    <span className="target-preview attack" title={t('preview.hint')}>
+      <b>{t('preview.pierce', { n: pct })}</b>
+      <span className="preview-more">
+        {odds.kill >= 0.005 ? t('preview.kill', { n: Math.round(odds.kill * 100) }) : t('preview.damage', { n: odds.damage.toLocaleString(getLang(), { maximumFractionDigits: 1 }) })}
+      </span>
+    </span>
+  );
+}
+
+/** The sum of an attack, card by card, against the shield it meets. */
+function ClashPanel() {
+  const clash = useGame((s) => s.clash);
+  const shown = useGame((s) => s.shown);
+  if (!clash || !shown) return null;
+  const at = (id: string) => shown.players.findIndex((p) => p.id === id);
+  const a = at(clash.attacker);
+  const b = at(clash.target);
+  if (a < 0 || b < 0) return null;
+  return (
+    <div className={`clash ${clash.outcome ?? ''}`} aria-hidden>
+      <img src={armsUrl(a)} alt="" />
+      <span className="clash-side attack">
+        <span className="clash-name">{shown.players[a]!.name}</span>
+        <span className="clash-sum">
+          {clash.parts.length > 1 && <small>{clash.parts.join(' + ')} =</small>}
+          <b key={clash.attack}>{clash.parts.length ? clash.attack : '…'}</b>
+        </span>
+      </span>
+      <span className="clash-side shield">
+        <span className="clash-name">{shown.players[b]!.name}</span>
+        <span className="clash-sum">
+          <b key={String(clash.shield)}>{clash.shield ?? '?'}</b>
+        </span>
+      </span>
+      <img src={armsUrl(b)} alt="" />
     </div>
   );
 }
@@ -65,17 +112,18 @@ function SeatBadge({ player, seat }: { player: PlayerView; seat: SeatLayout }) {
           </span>
         </span>
       </span>
-      {targetable && (
-        <span className={`target-preview ${targeting}`}>
-          {targeting === 'attack' ? t('preview.attack', { shield: shieldValue }) : t('preview.shield', { shield: shieldValue })}
-        </span>
-      )}
+      {targetable &&
+        (targeting === 'attack' ? (
+          <AttackPreview target={player.id} />
+        ) : (
+          <span className={`target-preview ${targeting}`}>{t('preview.shield', { shield: shieldValue })}</span>
+        ))}
     </Anchored>
   );
 }
 
 /** Phone opponent tile (Figma "Opponent Tile"): mini life cards, name, HP, shield value, charge. */
-function OpponentTile({ player, seat, onInspect }: { player: PlayerView; seat: SeatLayout; onInspect: (id: string) => void }) {
+function OpponentTile({ player, index, seat, onInspect }: { player: PlayerView; index: number; seat: SeatLayout; onInspect: (id: string) => void }) {
   const ov = useGame((s) => s.ov);
   const focus = useGame((s) => s.focus);
   const targeting = useGame((s) => s.targeting);
@@ -105,7 +153,11 @@ function OpponentTile({ player, seat, onInspect }: { player: PlayerView; seat: S
           {out ? <IconOut /> : dealing && hp === 0 ? '–' : hp}
         </span>
       </span>
-      <span className="tile-name">{player.name}</span>
+      <span className="tile-name">
+        <img className="tile-arms" src={armsUrl(index)} alt="" />
+        {player.name}
+      </span>
+      {targetable && targeting === 'attack' && <AttackPreview target={player.id} />}
       <span className="tile-chips">
         <span className="chip shield" title={t('chip.shield')}>
           <IconShieldValue />
@@ -291,6 +343,7 @@ export function Overlay() {
   useGame((s) => s.portrait);
   const ov = useGame((s) => s.ov);
   const popups = useGame((s) => s.popups);
+  const dueling = useGame((s) => !!s.clash);
   const [inspectId, setInspectId] = useState<string | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
   if (!shown) return null;
@@ -300,10 +353,10 @@ export function Overlay() {
   const discardCount = ov.discardCount ?? shown.discard.length;
   const inspected = inspectId ? shown.players.find((p) => p.id === inspectId) : null;
   return (
-    <div className="overlay">
+    <div className={`overlay ${dueling ? 'dueling' : ''}`}>
       {shown.players.map((p, i) =>
         layouts[i]!.tile ? (
-          <OpponentTile key={p.id} player={p} seat={layouts[i]!} onInspect={setInspectId} />
+          <OpponentTile key={p.id} player={p} index={i} seat={layouts[i]!} onInspect={setInspectId} />
         ) : (
           <span key={p.id}>
             <SeatBadge player={p} seat={layouts[i]!} />
@@ -318,6 +371,7 @@ export function Overlay() {
       <Anchored pos={[discardPos()[0], 0, discardPos()[2] + 0.82]} className="pile-label clickable" onClick={() => setDiscardOpen(true)}>
         {t('seat.discard', { n: discardCount })}
       </Anchored>
+      <ClashPanel />
       {popups.map((p) => (
         <PopupView key={p.id} p={p} />
       ))}

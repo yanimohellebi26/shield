@@ -89,7 +89,7 @@ function animationMs(events: GameEvent[]): number {
   for (const e of events) {
     switch (e.type) {
       case 'attack':
-        ms += 2600 + e.charge.length * 150;
+        ms += 4300 + e.charge.length * 170;
         break;
       case 'charge':
         ms += 900;

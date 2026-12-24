@@ -98,6 +98,42 @@ export function unlockAudio() {
   if (ctx.state === 'suspended') void ctx.resume();
 }
 
+/** Air cut by a weapon: filtered noise sweeping down, longer and deeper for a heavy one (weight 0..1). */
+export function whoosh(weight: number) {
+  if (!ctx || !master || !enabled) return;
+  const dur = 0.2 + weight * 0.16;
+  const n = Math.floor(ctx.sampleRate * dur);
+  const buf = ctx.createBuffer(1, n, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.sin((i / n) * Math.PI) ** 1.5;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const f = ctx.createBiquadFilter();
+  f.type = 'bandpass';
+  f.Q.value = 1.4;
+  f.frequency.setValueAtTime(700 - weight * 300, ctx.currentTime);
+  f.frequency.exponentialRampToValueAtTime(2300 - weight * 1200, ctx.currentTime + dur * 0.8);
+  const g = ctx.createGain();
+  g.gain.value = 0.35 + weight * 0.25;
+  src.connect(f).connect(g).connect(master);
+  src.start();
+}
+
+/** Low body of a blow under the recorded impacts, so heavy weapons are felt (weight 0..1). */
+export function thud(weight: number) {
+  if (!ctx || !master || !enabled) return;
+  const t0 = ctx.currentTime;
+  const o = ctx.createOscillator();
+  o.frequency.setValueAtTime(130 - weight * 40, t0);
+  o.frequency.exponentialRampToValueAtTime(38, t0 + 0.22);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.25 + weight * 0.5, t0);
+  g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.2 + weight * 0.2);
+  o.connect(g).connect(master);
+  o.start(t0);
+  o.stop(t0 + 0.45);
+}
+
 /** Plays a random variant of `sound`. Silently does nothing before unlock or when muted. */
 export function play(sound: Sound, opts: { volume?: number; delay?: number } = {}) {
   if (!ctx || !master || !enabled) return;

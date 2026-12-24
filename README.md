@@ -10,6 +10,8 @@ On your turn you announce an action first, then draw the card that resolves it: 
 a later attack, or replace your shield or an opponent's. This repository is the web adaptation of a house game:
 the full rules are in [`SHIELD_REGLES.md`](SHIELD_REGLES.md) (section 14 lists the decisions in force).
 
+![An attack blocked by a shield](docs/screenshots/duel-desktop.jpg)
+
 ![Six-player game on desktop](docs/screenshots/table-desktop.jpg)
 
 | Lobby | Phone (portrait) |
@@ -24,8 +26,13 @@ the full rules are in [`SHIELD_REGLES.md`](SHIELD_REGLES.md) (section 14 lists t
   (face-down shields, charges); secret cards never leave the server. The bot only sees that public view.
 - **Online tables** (Colyseus): 5-letter table codes, 2 to 8 seats, bots fill empty seats and play for absent people,
   a reload or a network drop gets the same seat back, late joiners take a seat in the next game, chat.
-- **3D table** with React Three Fiber: cards fly between seats, one impact effect per attack, a portrait layout for phones.
-  Animations run on real time, so a slow device stretches nothing.
+- **Attacks staged as duels.** The attacker's cards turn over one by one and add up, then become a weapon chosen by the
+  total, from a dagger to a war hammer; the target raises a wooden shield with their own coat of arms, which holds,
+  splinters, or breaks when they are out. This only shows the result: the rules and the server decide it.
+- **Odds while aiming**: the chance of beating each shield, from public information only (`attackOdds` in the engine).
+  A test compares them with 12,000 simulated attacks and requires a gap under 3.5 points.
+- **3D table** with React Three Fiber, with a portrait layout for phones. Animations run on real time and skip ahead when a
+  device is too slow; the picture resolution drops by itself on weak graphics hardware.
 - **Game records** for later reinforcement-learning work: every game with a human player is saved as its seed and list of
   commands. Online games are recorded by the server; games played in the browser are sent to it and replayed with the
   engine before they are stored. Names are never stored, the lobby says that games are recorded, and one refusal at a

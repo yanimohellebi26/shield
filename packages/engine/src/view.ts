@@ -37,11 +37,15 @@ export interface GameView {
   /** Who is deciding on a 1 HP offer (public: the table waits for them). */
   lifeOfferTo: string | null;
   winner: string | null;
+  /** What the next revealed joker will be worth: public, since every reveal is seen by all. */
+  nextJoker: number;
 }
 
 export function viewFor(state: GameState, viewer: string | null): GameView {
   const current = state.players[state.current]!;
   const offerTo = state.lifeOfferTo ?? current.id;
+  // A joker on offer at 1 HP is known to one player only: the others must not learn it from the count.
+  const secretJoker = !!state.lifeOffer?.joker && offerTo !== viewer;
   return {
     viewer,
     players: state.players.map((p) => ({
@@ -63,6 +67,7 @@ export function viewFor(state: GameState, viewer: string | null): GameView {
     lifeOffer: state.lifeOffer && offerTo === viewer ? { ...state.lifeOffer } : null,
     lifeOfferTo: state.phase === 'lifeOffer' ? offerTo : null,
     winner: state.winner,
+    nextJoker: ((state.jokersRevealed ?? 0) - (secretJoker ? 1 : 0)) % 2 ? 0 : 20,
   };
 }
 

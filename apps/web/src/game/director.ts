@@ -15,12 +15,20 @@ import {
   popupPos,
   seatLayouts,
   slotPos,
+  attackShow,
+  duelPoints,
+  shieldLean,
+  shieldRest,
+  shieldRestScale,
   type SeatLayout,
   type Vec3,
 } from './layout';
-import { play } from '../audio/sound';
+import { play, thud, whoosh } from '../audio/sound';
+import { late, move, pace, stage } from '../three/stage';
+import { reducedMotion } from '../ui/prefs';
+import { WEAPONS, weaponFor } from './arsenal';
 import { t, tYou } from '../ui/i18n';
-import { LOCAL_ID, nextId, useGame, type FlyerSpec, type LogLine, type Overrides, type UiEvent } from './store';
+import { LOCAL_ID, nextId, useGame, type Clash, type FlyerSpec, type LogLine, type Overrides, type UiEvent, type Wreck } from './store';
 
 /**
  * Turns engine events into choreography. Each function resolves when its animation ends;
@@ -29,7 +37,7 @@ import { LOCAL_ID, nextId, useGame, type FlyerSpec, type LogLine, type Overrides
 
 const get = useGame.getState;
 const sp = () => get().speed;
-const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms / sp()));
+const wait = (ms: number) => new Promise<void>((r) => (late() ? r() : setTimeout(r, ms / sp())));
 
 function seats(): Map<string, SeatLayout> {
   const players = get().shown!.players;
@@ -57,6 +65,7 @@ const pending = new Map<string, () => void>();
  */
 function fly(id: string, o: FlyOpts): Promise<void> {
   pending.get(id)?.();
+  if (late()) return Promise.resolve();
   return new Promise((resolve) => {
     const duration = (o.duration ?? 0.55) / sp();
     let settled = false;
@@ -122,6 +131,28 @@ function burst(pos: Vec3, color: string, size = 1) {
   const id = nextId();
   useGame.setState((s) => ({ bursts: [...s.bursts, { id, pos, color, size }] }));
   setTimeout(() => useGame.setState((s) => ({ bursts: s.bursts.filter((b) => b.id !== id) })), 900);
+}
+
+/** Wood flying off a shield; it cleans itself up once it has settled. */
+function wreck(w: Omit<Wreck, 'id'>) {
+  const id = nextId();
+  useGame.setState((s) => ({ wrecks: [...s.wrecks, { ...w, id }] }));
+  setTimeout(() => useGame.setState((s) => ({ wrecks: s.wrecks.filter((x) => x.id !== id) })), 3200);
+}
+
+const seatIndex = (id: string) => Math.max(0, get().shown!.players.findIndex((p) => p.id === id));
+
+/** A resting shield jumps and turns once around: its owner has just changed it. */
+async function hop(id: string) {
+  const h = (stage.hop[id] = { y: 0, spin: 0 });
+  await Promise.all([
+    move(h, { spin: Math.PI * 2, ease: 'power2.inOut' }, 0.6 / sp()),
+    (async () => {
+      await move(h, { y: 1.1, ease: 'power2.out' }, 0.28 / sp());
+      await move(h, { y: 0, ease: 'bounce.out' }, 0.32 / sp());
+    })(),
+  ]);
+  delete stage.hop[id];
 }
 
 function updatePlayer(id: string, patch: (p: GameView['players'][number]) => GameView['players'][number]) {
@@ -344,7 +375,7 @@ export async function animateEvent(e: UiEvent, after?: GameView): Promise<void> 
       });
       burst(oldPos, '#5aa9ff', 0.9);
       play('place');
-      await discarding;
+      await Promise.all([discarding, hop(e.target)]);
       useGame.setState({
         shown: {
           ...get().shown!,
@@ -372,12 +403,25 @@ export async function animateEvent(e: UiEvent, after?: GameView): Promise<void> 
     case 'attack': {
       const atk = S.get(e.player)!;
       const tgt = S.get(e.target)!;
+      const kind = weaponFor(e.attack);
+      const W = WEAPONS[kind];
+      const calm = reducedMotion();
+      const q = 1 / sp();
       const all: { id: string; card: Card }[] = [
         ...e.charge.map((card, i) => ({ id: `ch${i}`, card })),
         ...(e.card ? [{ id: 'atk', card: e.card }] : []),
       ];
-      const spread = (i: number) => (i - (all.length - 1) / 2) * 0.95;
+      const gap = Math.min(0.95, 3.4 / Math.max(1, all.length));
+      const { guard, from } = duelPoints(atk, tgt);
+      // The cards turn over a little towards the target, so the leaning camera keeps them in view.
+      const showAt = (offset = 0): Vec3 => {
+        const [x, y, z] = attackShow(atk, offset);
+        return isPortrait() ? [x, y, z] : [x + (guard[0] - x + offset) * 0.25, y, z + (guard[2] - z) * 0.3];
+      };
+      const spread = (i: number) => (i - (all.length - 1) / 2) * gap;
+      const clash = (patch: Partial<Clash>) => useGame.setState((s) => (s.clash ? { clash: { ...s.clash, ...patch } } : {}));
 
+      pace.deadline = performance.now() + (4300 + all.length * 170) * 1.35 * q;
       // 1. Draw the attack card and lift the charge, all face down above the attacker.
       if (e.charge.length) {
         ov((o) => {
@@ -385,107 +429,184 @@ export async function animateEvent(e: UiEvent, after?: GameView): Promise<void> 
         });
       }
       if (e.card) drawFromDeck();
+      useGame.setState({ clash: { attacker: e.player, target: e.target, parts: [], attack: 0, weapon: kind, shield: null, outcome: null, damage: 0 } });
+      if (!calm && !isPortrait()) {
+        void move(stage.camera, { k: 1, x: guard[0] * 0.7 + from[0] * 0.3, z: guard[2] * 0.7 + from[2] * 0.3 }, 0.9 * q);
+      }
+      void move(stage, { dim: 1 }, 0.6 * q);
       await Promise.all(
         all.map((c, i) =>
           fly(c.id, {
             card: c.card,
             from: c.id === 'atk' ? lift(deckPos(), 0.3) : slotPos(atk, 'charge', i),
             fromSpin: c.id === 'atk' || atk.tile ? 0 : CHARGE_SPIN,
-            to: hoverPos(atk, spread(i)),
+            to: showAt(spread(i)),
             fromFlip: FACE_DOWN,
             toFlip: FACE_DOWN,
             toTilt: PRESENT,
             toScale: presentScale(),
-            duration: 0.55,
+            duration: 0.5,
             arc: 0.6,
           }),
         ),
       );
-      // 2. Reveal them.
+
+      // 2. Turn them over one after the other: the sum grows card by card.
       await Promise.all(
-        all.map((c, i) =>
-          fly(c.id, {
+        all.map(async (c, i) => {
+          await wait(i * 170);
+          play('fan', { volume: 0.5 });
+          await fly(c.id, {
             card: c.card,
-            from: hoverPos(atk, spread(i)),
-            to: lift(hoverPos(atk, spread(i)), 0.25),
+            from: showAt(spread(i)),
+            to: lift(showAt(spread(i)), 0.25),
             fromFlip: FACE_DOWN,
             toFlip: FACE_UP,
             fromTilt: PRESENT,
             fromScale: presentScale(),
-            duration: 0.42,
+            duration: 0.34,
             arc: 0.1,
             ease: 'back.out(1.6)',
             glow: '#ff7a3d',
-          }),
-        ),
+          });
+          const parts = all.slice(0, i + 1).map((x) => x.card.rank);
+          clash({ parts, attack: parts.reduce((t, n) => t + n, 0) });
+        }),
       );
-      play('fan', { volume: 0.6 });
-      popup(lift(hoverPos(atk), 1.35), t('pop.atk', { n: e.attack }), 'info');
-      await wait(380);
+      await wait(300);
 
-      // 3. Strike the target's shield.
-      const shieldAt = slotPos(tgt, 'shield');
-      await Promise.all(
-        all.map((c, i) =>
+      // 3. The cards become a weapon as strong as their sum; the target raises their shield.
+      const yaw = Math.atan2(guard[0] - from[0], guard[2] - from[2]);
+      const [dx, dz] = [Math.sin(yaw), Math.cos(yaw)];
+      const forge = showAt();
+      const w = stage.weapon;
+      const g = stage.guard;
+      const G = isPortrait() ? 1.5 : 1.75;
+      const rest = shieldRest(tgt);
+      const lean = shieldLean();
+      // Facing the blow, but never turned so far that the arms disappear.
+      const facing = Math.max(-1.25, Math.min(1.25, Math.atan2(-dx, -dz)));
+      Object.assign(g, { id: e.target, x: tgt.tile ? guard[0] : rest[0], y: tgt.tile ? 0.4 : 0.5, z: tgt.tile ? guard[2] - 0.8 : rest[2], yaw: 0.16, pitch: lean * 0.7 - 0.62, roll: 0, scale: shieldRestScale(tgt) || 0.01, flash: 0 });
+      // Heavy heads are flat: seen along the blow they would show only their edge.
+      const tilt = W.swing ? (dx >= 0 ? -0.55 : 0.55) * Math.abs(dz) : 0;
+      Object.assign(w, { kind, x: forge[0], y: forge[1], z: forge[2], yaw, pitch: W.swing ? -0.5 : 0.9, roll: tilt, scale: 0.01, heat: 2.4 });
+      play('shove', { volume: 0.8 });
+      await Promise.all([
+        ...all.map((c, i) =>
           fly(c.id, {
             card: c.card,
-            from: lift(hoverPos(atk, spread(i)), 0.25),
-            to: lift(shieldAt, 0.35 + i * 0.03),
+            from: lift(showAt(spread(i)), 0.25),
+            to: forge,
             fromFlip: FACE_UP,
             fromTilt: PRESENT,
-            toTilt: FLAT + 0.25,
             fromScale: presentScale(),
-            toScale: tgt.scale,
-            duration: 0.34,
-            arc: 0.9,
-            ease: 'power3.in',
+            toScale: 0.05,
+            toSpin: (i % 2 ? 1 : -1) * 1.4,
+            duration: 0.3,
+            arc: 0.3,
+            ease: 'power2.in',
             glow: '#ff7a3d',
           }),
         ),
-      );
+        (async () => {
+          await wait(190);
+          burst(forge, '#ffb067', 0.55 + W.weight * 0.5);
+          await move(w, { scale: 1, heat: 0.12, ease: 'back.out(1.7)' }, 0.34 * q);
+        })(),
+        move(g, { x: guard[0], y: 0.6 * G + 0.1, z: guard[2], yaw: facing, pitch: lean - 0.12, scale: G, ease: 'back.out(1.3)' }, 0.42 * q),
+      ]);
+      clear(...all.map((c) => c.id));
 
-      // 4. Impact: reveal the shield if it was hidden.
-      useGame.setState((s) => ({ shake: s.shake + (e.damage > 0 ? Math.min(1, 0.35 + e.damage / 14) : 0.25) }));
+      // 4. Wind up, then strike.
+      const L = W.length;
+      const reach = W.swing ? 0.8 * L : 0.92 * L;
+      const hit = { x: guard[0] - dx * reach, z: guard[2] - dz * reach, y: W.swing ? 0.75 * G : 0.78 * G, pitch: W.swing ? 1.45 : 1.53 };
+      const back = W.swing ? 0.5 : 1.5;
+      await move(w, { x: hit.x - dx * back, y: hit.y + (W.swing ? 0.25 : 0.35), z: hit.z - dz * back, pitch: W.swing ? -0.35 : 1.42, heat: 0, ease: 'power2.out' }, (0.2 + W.weight * 0.16) * q);
+      whoosh(W.weight);
+      await move(w, { ...hit, ease: 'power4.in' }, (W.swing ? 0.24 : 0.17) * q);
+
+      // 5. Contact. A hidden shield is still a secret here: metal grinds while the card turns.
+      const shieldAt = slotPos(tgt, 'shield');
+      const contact: Vec3 = [guard[0] - dx * 0.25, hit.y, guard[2] - dz * 0.25];
+      const jolt = () => {
+        useGame.setState((s) => ({ shake: s.shake + 0.22 + W.weight * 0.3 }));
+        return move(g, { x: guard[0] + dx * 0.22, z: guard[2] + dz * 0.22, pitch: lean - 0.3, ease: 'power3.out' }, 0.09 * q);
+      };
+      burst(contact, '#ffd9a0', 0.5 + W.weight * 0.4);
+      play('block', { volume: 0.55 + W.weight * 0.3 });
+      thud(W.weight);
+      await jolt();
       // The owner may already see a shield they chose themselves: no flip for them.
+      let revealedAt: Vec3 | null = null;
       const shownShield = get().shown?.players.find((p) => p.id === e.target)?.shield;
       if (e.shieldWasHidden && !(shownShield && !isHidden(shownShield))) {
         ov((o) => {
           o.hideShield[e.target] = true;
         });
         play('fan', { volume: 0.5 });
+        if (!calm) void move(w, { roll: 0.09, ease: 'sine.inOut' }, 0.3 * q);
+        // It turns over beside the raised shield, on the side nearer to the camera, not behind it.
+        const sides: Vec3[] = [1, -1].map((s) => [guard[0] + dz * s * 1.75, 1.5, guard[2] - dx * s * 1.75]);
+        const [near, far] = sides as [Vec3, Vec3];
+        const show = near[2] - Math.abs(near[0]) * 0.3 >= far[2] - Math.abs(far[0]) * 0.3 ? near : far;
         await fly('shieldflip', {
           card: e.shield,
           from: shieldAt,
-          to: shieldAt,
+          to: show,
           fromFlip: FACE_DOWN,
           toFlip: FACE_UP,
+          toTilt: PRESENT,
           fromScale: tgt.scale,
+          toScale: presentScale() * 0.8,
           duration: 0.4,
-          arc: 0.9,
+          arc: 0.5,
           ease: 'power2.out',
           glow: '#5aa9ff',
         });
+        revealedAt = show;
         ov((o) => {
           o.shieldCard[e.target] = e.shield;
-          delete o.hideShield[e.target];
         });
-        clear('shieldflip');
       }
       // Once attacked, the shield is public: it stops being "secret" on its owner's side.
       useGame.setState({
         shown: { ...get().shown!, players: get().shown!.players.map((p) => (p.id === e.target ? { ...p, shield: e.shield, shieldPrivate: false } : p)) },
       });
-      burst(shieldAt, e.damage > 0 ? '#ff4b3a' : '#5aa9ff', e.damage > 0 ? 1.4 : 1.1);
-      play(e.damage > 0 ? 'hit' : 'block', { volume: e.damage > 0 ? Math.min(1, 0.6 + e.damage / 20) : 0.8 });
+      clash({ shield: e.shield.rank, outcome: e.damage === 0 ? 'blocked' : e.hpAfter <= 0 ? 'fatal' : 'pierced', damage: e.damage });
+      await wait(110);
+
+      // 6. The shield holds and throws the weapon back, or the blow goes through to the life cards.
+      let settle: Promise<unknown>;
+      if (e.damage === 0) {
+        burst(contact, '#8fc4ff', 1.15);
+        play('block', { volume: 0.95 });
+        g.flash = 1;
+        settle = Promise.all([
+          move(g, { x: guard[0] - dx * 0.3, z: guard[2] - dz * 0.3, pitch: lean + 0.05, flash: 0, ease: 'back.out(2.4)' }, 0.32 * q),
+          move(w, { x: from[0] - dx * 0.6, z: from[2] - dz * 0.6, y: 3.4, pitch: -2.6, roll: 1.2, scale: 0.01, ease: 'power2.out' }, 0.55 * q),
+        ]);
+      } else {
+        const power = Math.min(1, 0.35 + e.damage / 16);
+        useGame.setState((s) => ({ shake: s.shake + Math.min(1, 0.35 + e.damage / 14) }));
+        wreck({ pos: contact, seat: seatIndex(e.target), whole: false, power, dir: [dx, dz], scale: G });
+        play('break', { volume: 0.45 + power * 0.4 });
+        play('hit', { volume: Math.min(1, 0.6 + e.damage / 20) });
+        thud(0.5 + power * 0.5);
+        settle = Promise.all([
+          move(g, { x: guard[0] + dx * 0.55, z: guard[2] + dz * 0.55, pitch: lean * 0.7 - 0.85, roll: (dx > 0 ? -1 : 1) * 0.5, ease: 'power3.out' }, 0.3 * q),
+          (async () => {
+            await move(w, { x: hit.x + dx * 0.95, z: hit.z + dz * 0.95, y: hit.y - 0.35, pitch: hit.pitch + 0.22, ease: 'power3.out' }, 0.16 * q);
+            burst(tgt.tile ? contact : lift(slotPos(tgt, 'life1'), 0.1), '#ff4b3a', 0.7 + power * 0.8);
+            await wait(120);
+            await move(w, { scale: 0.01, y: 1.6, ease: 'power2.in' }, 0.26 * q);
+          })(),
+        ]);
+      }
       ov((o) => {
         o.hp[e.target] = e.hpAfter;
       });
-      popup(
-        popupPos(tgt, 'shield'),
-        e.damage > 0 ? `−${e.damage}` : t('pop.blocked'),
-        e.damage > 0 ? 'damage' : 'blocked',
-        t('pop.vs', { atk: e.attack, shield: e.shield.rank }),
-      );
+      popup(popupPos(tgt, 'life1'), e.damage > 0 ? `−${e.damage}` : t('pop.blocked'), e.damage > 0 ? 'damage' : 'blocked');
       log(
         (() => {
           const params = { name: nm(e.player), target: tgtName(e.target), atk: e.attack, shield: e.shield.rank, dmg: e.damage, hp: e.hpAfter };
@@ -495,10 +616,28 @@ export async function animateEvent(e: UiEvent, after?: GameView): Promise<void> 
         })(),
         e.damage > 0 ? 'hit' : 'block',
       );
-      await wait(650);
+      await settle;
+      await wait(330);
 
-      // 5. Spent cards go to the discard pile.
-      await toDiscard(all.map((c) => ({ id: c.id, from: lift(shieldAt, 0.35), card: c.card, scale: tgt.scale })));
+      // 7. The shield goes back beside its owner, scarred; the spent cards go to the discard pile.
+      void move(stage.camera, { k: 0 }, 0.7 * q);
+      void move(stage, { dim: 0 }, 0.6 * q);
+      const layDown = async () => {
+        if (!revealedAt) return;
+        await fly('shieldflip', { card: e.shield, from: revealedAt, to: shieldAt, fromFlip: FACE_UP, toFlip: FACE_UP, fromTilt: PRESENT, fromScale: presentScale() * 0.8, toScale: tgt.scale, duration: 0.34, arc: 0.2, glow: '#5aa9ff' });
+        ov((o) => {
+          delete o.hideShield[e.target];
+        });
+        clear('shieldflip');
+      };
+      await Promise.all([
+        layDown(),
+        move(g, { x: tgt.tile ? guard[0] : rest[0], y: tgt.tile ? 0.4 : 0.02 + 0.56 * shieldRestScale(tgt), z: tgt.tile ? guard[2] - 0.8 : rest[2], yaw: 0.16, pitch: lean * 0.7 - 0.62, roll: 0.05, scale: shieldRestScale(tgt) || 0.01 }, 0.42 * q),
+        toDiscard(all.map((c) => ({ id: c.id, from: lift(shieldAt, 0.35), card: c.card, scale: tgt.scale * 0.6 }))),
+      ]);
+      g.id = null;
+      useGame.setState({ clash: null });
+      pace.deadline = Infinity;
       return;
     }
 
@@ -543,13 +682,18 @@ export async function animateEvent(e: UiEvent, after?: GameView): Promise<void> 
       const seat = S.get(e.player)!;
       log(tYou('log.eliminated', you(e.player), { name: nm(e.player) }), 'out');
       popup(seat.tile ? popupPos(seat) : lift(seat.pos, 1.6), t('pop.eliminated'), 'damage');
-      burst(seat.pos, '#ff4b3a', 2);
+      const at = seat.tile ? duelPoints(S.get(LOCAL_ID)!, seat).guard : shieldRest(seat);
+      wreck({ pos: lift(at, 0.7), seat: seatIndex(e.player), whole: true, power: 1, dir: [0, 0], scale: seat.tile ? 1.4 : shieldRestScale(seat) * 1.25 });
+      burst(at, '#ff4b3a', 1.7);
+      play('break');
+      thud(1);
       play('bell', { volume: 0.75 });
       useGame.setState((s) => ({ shake: s.shake + 0.6 }));
       ov((o) => {
         o.hideLife[e.player] = true;
         o.hideShield[e.player] = true;
         o.hideCharge[e.player] = true;
+        o.shattered[e.player] = true;
       });
       await toDiscard(e.discarded.map((card, i) => ({ id: `el${i}`, from: lift(seat.pos, 0.05), card, scale: seat.scale })));
       return;

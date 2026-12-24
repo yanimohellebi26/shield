@@ -33,10 +33,10 @@ the full rules are in [`SHIELD_REGLES.md`](SHIELD_REGLES.md) (section 14 lists t
   A test compares them with 12,000 simulated attacks and requires a gap under 3.5 points.
 - **3D table** with React Three Fiber, with a portrait layout for phones. Animations run on real time and skip ahead when a
   device is too slow; the picture resolution drops by itself on weak graphics hardware.
-- **Game records** for later reinforcement-learning work: every game with a human player is saved as its seed and list of
-  commands. Online games are recorded by the server; games played in the browser are sent to it and replayed with the
-  engine before they are stored. Names are never stored, the lobby says that games are recorded, and one refusal at a
-  table is enough to keep nothing (see [`docs/DATASET.md`](docs/DATASET.md)).
+- **Game records** for later reinforcement-learning work: with the agreement of its human players, a game is saved as its
+  seed and list of commands. Online games are recorded by the server; games played in the browser are sent to it and
+  replayed with the engine before they are stored. Names are never stored, the box in the lobby is unticked by default,
+  and one refusal at a table is enough to keep nothing (see [`docs/DATASET.md`](docs/DATASET.md)).
 - **Quick game**: strangers share an open table of 4 that starts by itself within 20 seconds, with bots in the empty seats.
   A running game is closed to newcomers, turns are shorter, and players only exchange ready-made reactions.
 - **Guided first game**: short tips about what is on the table, in place of a rules page. It never blocks a move.

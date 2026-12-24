@@ -53,7 +53,7 @@ The UI reads allowed moves from `store.legal` (engine locally, server online), n
 - Web client: Vercel project `shield-game` (team `yani-mohellebis-projects`), https://shield-game-five.vercel.app. Builds from `master` on every push (`vercel.json`). Env `VITE_SERVER_URL=wss://shield-server-j0kv.onrender.com`.
 - Game server: Render web service `shield-server` (free plan, Frankfurt), https://shield-server-j0kv.onrender.com. Deploys from `master` on every push (`render.yaml`). The free plan sleeps after 15 min idle; the first answer then takes 17 to 24 s (measured in December 2026), up to about a minute. `.github/workflows/keep-awake.yml` only helps a little: GitHub delays its cron (median gap 7.7 h, up to 26 h over 100 runs), so expect the server to be asleep. The lobby wakes it on load (`wakeServer` in `net/server.ts`, `GET /api/health`) and `net/online.ts` waits for it before opening a table.
 - Check the live site: `cd apps/web && npx playwright test -c playwright.live.config.ts online`.
-- Game dataset for RL: human games are recorded unless someone refuses in the lobby, never with names (`withoutNames`), (`GameRecord`, `packages/engine/src/record.ts`) to the private Vercel Blob store `shield-games` (Render env `BLOB_READ_WRITE_TOKEN`); local games are POSTed to `/api/games` and checked by replay. See `docs/DATASET.md`.
+- Game dataset for RL: human games are recorded only if every player ticked the box in the lobby (unticked by default), never with names (`withoutNames`), (`GameRecord`, `packages/engine/src/record.ts`) to the private Vercel Blob store `shield-games` (Render env `BLOB_READ_WRITE_TOKEN`); local games are POSTed to `/api/games` and checked by replay. See `docs/DATASET.md`.
 
 ## Online table behaviour
 

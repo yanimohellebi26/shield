@@ -1,6 +1,6 @@
 # Jeu de données des parties (pour l'apprentissage par renforcement)
 
-Chaque partie jouée par au moins un humain est enregistrée, sauf refus :
+Chaque partie jouée par au moins un humain est enregistrée si les joueurs l'acceptent :
 
 - **en ligne** : par le serveur, à la fin de la partie (ou à la fermeture de la table si elle n'est pas finie) ;
 - **contre l'ordinateur** : le navigateur envoie la partie au serveur à la fin. Le serveur la **rejoue avec le moteur** avant de l'accepter, donc une partie truquée est refusée.
@@ -10,7 +10,7 @@ Les parties lancées avec `?autoplay` (tests) ne sont pas enregistrées.
 ## Noms et refus
 
 - **Aucun nom n'est stocké.** Les noms saisis sont remplacés par `p0`, `p1`… avant l'envoi, puis de nouveau par le serveur, qui ne garde que les champs du format. Ils n'apparaissent pas non plus dans les journaux du serveur.
-- **Le salon prévient les joueurs** par une case cochée d'avance, « Enregistrer mes parties, sans mon nom, pour étudier le jeu et entraîner une IA ». La décocher suffit à refuser ; le choix est retenu par le navigateur.
+- **Le salon prévient les joueurs** par une case décochée au départ, « Enregistrer mes parties, sans mon nom, pour étudier le jeu et entraîner une IA ». Rien n'est enregistré tant qu'elle n'est pas cochée ; le choix est retenu par le navigateur.
 - **En ligne, un seul refus suffit** pour que rien ne soit gardé de la table. Une page ancienne, qui n'affiche pas la case, compte comme un refus. Un refus en cours de partie efface ce qui était enregistré.
 - Le test Playwright en ligne, qui peut viser la production, refuse l'enregistrement.
 

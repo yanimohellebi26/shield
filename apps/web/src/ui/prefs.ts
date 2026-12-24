@@ -53,9 +53,9 @@ export function useLang() {
 
 let recording = (() => {
   try {
-    return localStorage.getItem('shield.record') !== 'no';
+    // Consent is given, never assumed: only a box ticked by the player allows it.
+    return localStorage.getItem('shield.record') === 'yes';
   } catch {
-    // The choice could not be remembered, so a past refusal may be unknown: don't record.
     return false;
   }
 })();

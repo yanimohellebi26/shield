@@ -54,7 +54,7 @@ test('while the server wakes, a game against the computer starts at once and is 
 });
 
 for (const accepts of [true, false]) {
-  test(`a finished local game is ${accepts ? 'sent without the name' : 'not sent after a refusal'}`, async ({ page }) => {
+  test(`a finished local game is ${accepts ? 'sent without the name' : 'not sent unless the player agreed'}`, async ({ page }) => {
     const sent: string[] = [];
     await page.route('**/api/games', async (route) => {
       if (route.request().method() === 'POST') sent.push(route.request().postData() ?? '');
@@ -67,7 +67,8 @@ for (const accepts of [true, false]) {
     await expect(page.locator('.record-choice')).toContainText('sans mon nom');
     await page.click('.lang-switch button >> nth=1');
     await expect(page.locator('.record-choice')).toContainText('without my name');
-    if (!accepts) await page.uncheck('.record-choice input');
+    await expect(page.locator('.record-choice input')).not.toBeChecked(); // consent is never pre-ticked
+    if (accepts) await page.check('.record-choice input');
     await page.click('.lobby .primary.big');
     // Plays the local seat through the store, as clicks would: attacks whenever possible.
     await page.evaluate(() => {

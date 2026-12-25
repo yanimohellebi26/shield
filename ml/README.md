@@ -32,6 +32,7 @@ python -m pytest -q tests                            # parity with the game, the
 python -m shield_rl.evaluate hard normal             # one pairing
 python -m shield_rl.ppo --name try --ranks 8 --envs 2048 --batch 8192 --steps 2e7
 python -m shield_rl.board --out results/try try=runs/try/last.pt
+python -m shield_rl.pairs --out results/try.json try=runs/try/last.pt --pairs try:hard:4   # one gap, many deals
 python -m shield_rl.export runs/try/last.pt ../apps/web/public/ai/agent.bin ../packages/engine/test/agent.json
 ```
 
@@ -99,7 +100,65 @@ With more players, one player sits at a table of identical opponents. Share of g
 - With 4 or 8 players, tables of `normal` bots are harder to beat than tables of `hard` bots, for `table` as for `search:12`.
   In duels the order is less clear. The cause has not been studied.
 
-Best responses (how much can an opponent trained only to beat it win?) and ablations are still running.
+### How exploitable is it?
+
+A best response is a new agent trained only to beat the frozen one. If it wins more than an average player, the frozen
+agent has a weakness. `answer*` start from nothing (0.15 billion decisions), `copy*` start as a copy of their target
+(0.3 billion). Measured afterwards on 100,000 new deals per row (`results/answers.json`):
+
+| Attacker | Target | Players | Attacker wins | Average player |
+|---|---|---|---|---|
+| answer2 | table | 2 | 49.8 % [49.7 ; 50.0] | 50 % |
+| copy2-1 | table | 2 | 49.9 % [49.8 ; 50.1] | 50 % |
+| answer2duel | duel | 2 | 49.5 % [49.4 ; 49.6] | 50 % |
+| answer4 | table | 4 | 20.4 % [20.2 ; 20.5] | 25 % |
+| copy4-1 | table | 4 | 27.3 % [27.1 ; 27.4] | 25 % |
+| copy4-2 | table | 4 | 27.2 % [27.0 ; 27.3] | 25 % |
+
+- In duels no attacker did better than even. This does not prove that none can: a best response trained this way only
+  gives a lower bound.
+- With 4 players `table` has a weakness: an attacker alone among three copies of it wins about 27.2 % instead of 25 %, with
+  two different seeds. The real gap may be larger.
+- `answer4` stays below an average player. It says nothing about `table`, only that this attacker did not learn enough. Starting
+  from a copy of the target is what made the measure useful.
+- The attackers pay for it elsewhere: against three `hard` bots, `copy4-1` and `copy4-2` win 47.4 % and 46.5 %, where `table` wins 59.4 %.
+- `table` plays its most likely move, as in the game. When it draws its moves at random from its own probabilities, as
+  in training, the results are the same within 0.2 points.
+
+### Does it depend on the seed?
+
+`table` was trained twice more with other seeds, 1 billion decisions each (`results/seeds.json`, 50,000 deals per
+pairing). Share of games won alone against a table of identical opponents:
+
+| Players | Opponents | table | table-2 | table-3 |
+|---|---|---|---|---|
+| 2 | hard | 59.5 % | 59.4 % | 59.5 % |
+| 4 | hard | 59.4 % | 60.6 % | 60.0 % |
+| 8 | hard | 47.6 % | 58.1 % | 49.0 % |
+| 8 | normal | 28.2 % | 28.1 % | 28.1 % |
+
+- With 2 and 4 players the three runs agree within about a point. With 8 players against `hard` they do not: 47.6 to 58.1 %.
+  A single run is not enough to conclude there.
+- In duels the three agents are even with each other (49.9 to 50.1 %). With more players, an agent alone among copies of
+  another run always wins less than an average player: 21.7 to 23.8 % with 4 players (average 25 %), 9.7 to 12.1 % with 8
+  (average 12.5 %). Each run seems to have learned a way to play that works best among its own kind. Why is not studied yet.
+
+### Ablations
+
+Four-player games only, 0.15 billion decisions, two seeds each (`results/ablation`, 10,000 deals per pairing). An
+average player wins 25 %.
+
+| Training | alone against 3 `hard` | alone against 3 `full` |
+|---|---|---|
+| full | 66.2 % and 65.1 % | 23.4 % and 24.8 % (the other seed) |
+| without past versions (`noleague`) | 63.2 % and 62.8 % | 24.6 to 25.6 % |
+| without the computed odds (`noodds`) | 56.6 % and 62.8 % | 20.7 to 23.1 % |
+
+- Past versions are worth 2 to 3 points against the `hard` bots, and nothing against trained agents: `noleague` does at
+  least as well there, and `full` alone among `noleague` agents wins only 20.7 to 22.9 %. Their use is not shown here.
+- Without the computed odds the agent does worse against `hard`, but the two seeds are 6 points apart: the size of the effect is
+  not known.
+- Two seeds per variant show a direction, not a firm result. More seeds are planned.
 
 ## Known limits
 

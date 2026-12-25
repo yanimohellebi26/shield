@@ -161,6 +161,13 @@ average player wins 25 %.
   not known.
 - Two seeds per variant show a direction, not a firm result. More seeds are planned.
 
+### Why `table` is the one in the game
+
+Alone against three copies of one run, an agent from another run wins 22.5 % against `table`, 22.0 % against `table-2` and
+23.0 % against `table-3`: as opponents they are within about a point. `table` is the only one whose exploitability was measured.
+
+A report in French, with the training curve and what did not work, is in [`docs/RAPPORT_RL.md`](../docs/RAPPORT_RL.md).
+
 ## Known limits
 
 - In the game a player may replace their life during someone else's turn. The training engine can replay it, but the

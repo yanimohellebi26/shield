@@ -35,7 +35,8 @@ it, and still plays when the network cannot be downloaded:
 
 Luck weighs a lot in SHIELD: a player that moves at random still wins 11.8 % of duels against `hard`. This is ongoing
 coursework: how exploitable the agent is, and what each part of the method brings, are still being measured. The method,
-the full tables and the known limits are in [`ml/README.md`](ml/README.md).
+the full tables and the known limits are in [`ml/README.md`](ml/README.md); a report in French is in
+[`docs/RAPPORT_RL.md`](docs/RAPPORT_RL.md).
 
 ## What is in it
 

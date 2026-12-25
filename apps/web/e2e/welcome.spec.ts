@@ -71,3 +71,35 @@ test('the trained opponent is downloaded on demand and plays', async ({ page }) 
   // The three trained opponents answer, and the turn comes back.
   await expect.poll(async () => (await state(page)).shown.turn, { timeout: 40_000 }).toBeGreaterThan(3);
 });
+
+test('without WebGL the table is replaced by an explanation that leads back to the menu', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext as (...args: unknown[]) => unknown;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+      return type.startsWith('webgl') ? null : original.call(this, type, ...rest);
+    } as typeof HTMLCanvasElement.prototype.getContext;
+  });
+  await page.goto('/');
+  await page.click('.primary.big');
+  await expect(page.getByRole('dialog')).toContainText('WebGL 2');
+  await page.screenshot({ path: 'test-results/no-webgl.png' });
+  await page.getByRole('button', { name: 'Retour au menu' }).click();
+  await expect(page.locator('.lobby')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('an error while drawing the table leads back to the menu', async ({ page }) => {
+  await page.goto('/');
+  await page.click('.primary.big');
+  await expect(page.locator('.seat-badge').first()).toBeVisible({ timeout: 40_000 });
+  await page.evaluate(() => (window as any).__shield.setState({ shown: { players: null } }));
+  await expect(page.getByRole('dialog')).toContainText('La table s’est arrêtée');
+  await page.screenshot({ path: 'test-results/table-stopped.png' });
+  await page.getByRole('button', { name: 'Retour au menu' }).click();
+  await expect(page.locator('.lobby')).toBeVisible();
+  // A new game gets a working table.
+  await page.click('.primary.big');
+  await expect(page.locator('.seat-badge').first()).toBeVisible({ timeout: 40_000 });
+});

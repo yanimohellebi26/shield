@@ -12,6 +12,7 @@ import { preloadArms } from './three/Arms';
 import { Hud, Lobby, WaitingRoom } from './ui/Hud';
 import { online } from './net/online';
 import { wakeServer } from './net/server';
+import { hasWebgl, NoTable, TableBoundary } from './ui/NoTable';
 import { Overlay } from './ui/Overlay';
 import './styles.css';
 import { getLang } from './ui/i18n';
@@ -75,15 +76,17 @@ function App() {
     return () => window.removeEventListener('resize', update);
   }, []);
   if (!fontsReady) return <Loading />;
+  if (screen === 'lobby') return <Lobby />;
+  if (!hasWebgl()) return <NoTable reason="webgl" />;
   if (screen === 'room') return <WaitingRoom />;
-  return screen === 'lobby' ? (
-    <Lobby />
-  ) : (
-    <div className="stage">
-      <Scene />
-      <Overlay />
-      <Hud />
-    </div>
+  return (
+    <TableBoundary>
+      <div className="stage">
+        <Scene />
+        <Overlay />
+        <Hud />
+      </div>
+    </TableBoundary>
   );
 }
 

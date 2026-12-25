@@ -1689,6 +1689,15 @@ kbd {
   color: var(--gold-hi);
   text-shadow: 0 2px 0 #1b1006;
 }
+.no-table {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+.no-table ~ .primary {
+  width: 100%;
+}
 .rules-list {
   margin: 0;
   padding: 0;

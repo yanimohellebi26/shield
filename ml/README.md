@@ -1,7 +1,8 @@
 # Reinforcement learning on SHIELD
 
 An agent learns SHIELD by playing: 2 to 8 players, hidden shields, and one winner. Trained weights run in the browser
-as the "AI" opponent.
+as the "Hard" level. In this file `hard` means the hand-written bot that held that place before, now only a reference and
+the fallback when the weights cannot be downloaded.
 
 ## The problem
 

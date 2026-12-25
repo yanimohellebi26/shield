@@ -20,11 +20,12 @@ the full rules are in [`SHIELD_REGLES.md`](SHIELD_REGLES.md) (section 14 lists t
 
 ## An opponent that learned by playing
 
-The "AI" level is a neural network trained by reinforcement learning (PPO in self-play), with no example of human play.
+The "Hard" level is a neural network trained by reinforcement learning (PPO in self-play), with no example of human play.
 The rules were written again in C++ for training, and tests check that they give the same games as the TypeScript engine.
 The trained network runs in the browser and only sees what a player at the table may know.
 
-Share of games it wins alone at a table of the game's own bots, with the 95 % interval:
+Share of games it wins alone at a table of hand-written bots, with the 95 % interval. `hard` was the hardest level before
+it, and still plays when the network cannot be downloaded:
 
 | Players | Average player | against `normal` bots | against `hard` bots |
 |---|---|---|---|
@@ -58,8 +59,7 @@ the full tables and the known limits are in [`ml/README.md`](ml/README.md).
 - **Quick game**: strangers share an open table of 4 that starts by itself within 20 seconds, with bots in the empty seats.
   A running game is closed to newcomers, turns are shorter, and players only exchange ready-made reactions.
 - **Guided first game**: short tips about what is on the table, in place of a rules page. It never blocks a move.
-- **Four computer levels** that see the same public view: three written by hand and the trained agent above. Win rate of one
-  hard bot against three normal ones: 37.5 % (25 % by chance, 4,000 simulated games); against one normal bot, 53.9 %.
+- **Three computer levels** that see the same public view: easy and normal are written by hand, hard is the trained agent above.
 - **Invitation links** (`?table=ABCDE`), a visible turn clock, results kept in the browser, installable on a phone.
 - **Balance study** by simulation of thousands of bot games (see [`docs/EQUILIBRAGE.md`](docs/EQUILIBRAGE.md)), which chose
   the current rule variants.

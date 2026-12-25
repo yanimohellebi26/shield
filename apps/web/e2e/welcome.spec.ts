@@ -29,6 +29,12 @@ test('the computer level is kept and written in the game', async ({ page }) => {
   await expect(page.locator('.levels button >> nth=2')).toHaveAttribute('aria-checked', 'true');
 });
 
+test('the former hard level, kept by the browser, becomes the trained opponent', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('shield.level', JSON.stringify('hard')));
+  await page.goto('/');
+  await expect(page.locator('.levels button >> nth=2')).toHaveAttribute('aria-checked', 'true');
+});
+
 test('quick play seats two strangers together and starts by itself, without free text', async ({ browser }) => {
   const open = async (name: string) => {
     const page = await (await browser.newContext({ locale: 'fr-FR' })).newPage();
@@ -60,8 +66,9 @@ test('the trained opponent is downloaded on demand and plays', async ({ page }) 
   await page.goto('/?speed=4');
   await page.uncheck('.record-choice input');
   expect(asked).toHaveLength(0);
-  await page.click('.levels button >> nth=3');
-  await expect(page.locator('.lobby')).toContainText('appris seule');
+  await expect(page.locator('.levels button')).toHaveText(['Facile', 'Normal', 'Difficile']);
+  await page.click('.levels button >> nth=2');
+  await expect(page.locator('.lobby')).toContainText('réseau de neurones');
   await expect.poll(() => asked.length).toBe(1);
   await page.screenshot({ path: 'test-results/ia.png' });
   await page.click('.primary.big');

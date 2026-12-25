@@ -81,11 +81,11 @@ Part de victoires d'un seul bot du niveau indiqué contre des bots « normal »,
 | Niveau testé | 2 joueurs (hasard 50 %) | 4 joueurs (hasard 25 %) |
 |---|---:|---:|
 | Facile | 39,9 % | 22,3 % |
-| Difficile | 53,9 % | 37,5 % |
+| Difficile écrit à la main (`hard`) | 53,9 % | 37,5 % |
 
-Le niveau difficile ne triche pas : il voit la même vue publique que les autres et utilise les probabilités exactes de `odds.ts`. Ses poids viennent d'une recherche aléatoire sur des parties simulées. `packages/engine/test/levels.test.ts` vérifie l'ordre des trois niveaux.
+Depuis le 25 décembre 2026, « Difficile » dans le jeu est l'agent entraîné par renforcement ; `hard` ne le remplace que si le réseau ne se télécharge pas. À 2 joueurs, l'agent gagne 59,4 % des duels contre `hard`, intervalle de 58,9 à 60,0 (voir `ml/README.md`).
 
-À 2 joueurs l'écart reste faible : c'est la marge qu'un agent entraîné par renforcement devra dépasser.
+Le bot `hard` ne triche pas : il voit la même vue publique que les autres et utilise les probabilités exactes de `odds.ts`. Ses poids viennent d'une recherche aléatoire sur des parties simulées. `packages/engine/test/levels.test.ts` vérifie l'ordre des trois niveaux.
 
 ## Historique : étude du 8 novembre 2026
 

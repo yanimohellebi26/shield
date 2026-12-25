@@ -38,7 +38,7 @@ Le jeton se trouve sur Vercel : *Storage → shield-games → .env.local*.
   "id": "2026-11-09T14-17-22-455Z-peas5j",
   "source": "online",                 // ou "local"
   "startedAt": "…", "endedAt": "…",
-  "level": "hard",                     // parties locales : "easy", "hard" ou "trained" ; absent = "normal"
+  "level": "hard",                     // parties locales : "easy", "trained" (« Difficile ») ou "hard" (son remplaçant) ; absent = "normal"
   "seed": 123456789,                   // graine du moteur : la partie est reproductible
   "players": [{ "id": "p0", "name": "p0", "kind": "human" }, { "id": "p1", "name": "p1", "kind": "bot" }],
   "moves": [

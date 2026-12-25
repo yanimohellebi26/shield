@@ -37,8 +37,8 @@ export function preloadCardArt(): Promise<void> {
       loadOne(`${suit}${rank}`, `${import.meta.env.BASE_URL}cards/${RANK_FILE[rank] ?? rank}${suit}.svg`);
     }
   }
-  loadOne('back', `${import.meta.env.BASE_URL}cards/back.jpg`);
-  loadOne('felt', `${import.meta.env.BASE_URL}cards/felt.jpg`);
+  loadOne('back', `${import.meta.env.BASE_URL}cards/back.webp`);
+  loadOne('felt', `${import.meta.env.BASE_URL}cards/felt.webp`);
   loadOne('walnut', `${import.meta.env.BASE_URL}cards/walnut.jpg`);
   loadOne('leather', `${import.meta.env.BASE_URL}cards/leather.jpg`);
   return Promise.all(loads).then(() => undefined);

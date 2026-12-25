@@ -253,7 +253,7 @@ function PlayerInspector({ player, onClose }: { player: PlayerView; onClose: () 
           {shield && (
             <img
               className="inspector-card-img shield-frame"
-              src={shieldKnown ? cardUrl(shield) : `${import.meta.env.BASE_URL}cards/back.jpg`}
+              src={shieldKnown ? cardUrl(shield) : `${import.meta.env.BASE_URL}cards/back.webp`}
               alt=""
             />
           )}

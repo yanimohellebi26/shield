@@ -56,8 +56,8 @@ function localGame(seed: number): GameRecord {
   return JSON.parse(JSON.stringify({ ...rec, finished: true, winner: state.winner, endedAt: new Date().toISOString() })) as GameRecord;
 }
 
-async function post(body: unknown) {
-  const res = await fetch(`http://localhost:${PORT}/api/games`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+async function post(body: unknown, headers = {}) {
+  const res = await fetch(`http://localhost:${PORT}/api/games`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
   return res.status;
 }
 
@@ -101,6 +101,13 @@ describe('POST /api/games', () => {
     const rec = JSON.parse(saved) as GameRecord;
     expect(rec.players.map((p) => p.name)).toEqual(['p0', 'p1']);
     expect(replayRecord(rec).ok).toBe(true);
+  });
+
+  it('limits each visitor separately behind the proxy', async () => {
+    const from = (ip: string) => post({}, { 'cf-connecting-ip': ip });
+    for (let i = 0; i < 10; i++) expect(await from('192.0.2.1')).toBe(400);
+    expect(await from('192.0.2.1')).toBe(429);
+    expect(await from('192.0.2.2')).toBe(400);
   });
 });
 

@@ -265,6 +265,10 @@ export function Lobby() {
           <IconRules />
           {t('lobby.rules')}
         </button>
+        <p className="lobby-links">
+          <a href="https://github.com/yanimohellebi26/shield">{t('lobby.code_source')}</a>
+          <a href="https://www.yanimohellebi.tech">{t('lobby.author')}</a>
+        </p>
       </div>
       {rules && <RulesModal onClose={() => setRules(false)} />}
     </div>

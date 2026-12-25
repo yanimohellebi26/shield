@@ -2223,3 +2223,7 @@ kbd {
     display: none;
   }
 }
+
+.lobby-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 1.5rem; margin: 0; font-size: 0.9rem; }
+.lobby-links a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; opacity: 0.8; text-underline-offset: 3px; }
+.lobby-links a:hover { opacity: 1; }

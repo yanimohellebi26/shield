@@ -37,7 +37,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: npm ci
-      - run: pip install numpy pytest torch --extra-index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -r ml/requirements.txt
       - run: python -m pytest -q -s tests
         working-directory: ml
         env:

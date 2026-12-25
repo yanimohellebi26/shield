@@ -26,13 +26,18 @@ as the "AI" opponent.
 ## Run it
 
 ```sh
-cd ml && export PYTHONPATH=.          # needs g++, Python 3.11+, numpy, torch, pytest
+cd ml && export PYTHONPATH=.          # needs g++ and Python 3.12+
+pip install -r requirements.txt       # the versions used in CI (CPU build of PyTorch)
 python -m pytest -q tests                            # parity with the game, then the learning code
 python -m shield_rl.evaluate hard normal             # one pairing
 python -m shield_rl.ppo --name try --ranks 8 --envs 2048 --batch 8192 --steps 2e7
 python -m shield_rl.board --out results/try try=runs/try/last.pt
 python -m shield_rl.export runs/try/last.pt ../apps/web/public/ai/agent.bin ../packages/engine/test/agent.json
 ```
+
+The tables below come from `results/main` and `results/main48`, written by `shield_rl.board` with
+`table=runs/table/last.pt duel=runs/duel/last.pt` (2 players) and `--players 4 8 table=runs/table/last.pt`.
+The weights in `runs/` are not in the repository, except those of `table`, exported for the browser.
 
 `eco/` holds the scripts used on the compute server: main runs, then best responses (how exploitable is the agent?) and
 ablations (without the league, without the computed odds).

@@ -14,7 +14,7 @@ Les parties lancées avec `?autoplay` (tests) ne sont pas enregistrées.
 - **En ligne, un seul refus suffit** pour que rien ne soit gardé de la table. Une page ancienne, qui n'affiche pas la case, compte comme un refus. Un refus en cours de partie efface ce qui était enregistré.
 - Le test Playwright en ligne, qui peut viser la production, refuse l'enregistrement.
 
-Les fichiers créés avant le 22 décembre 2026 peuvent contenir les noms saisis.
+Les fichiers créés avant le 22 décembre 2026 peuvent contenir les noms saisis. `tools/strip-names.mjs` les retire : sans option il liste les fichiers concernés, avec `--write` il les réécrit (même jeton que ci-dessous).
 
 ## Où sont les fichiers
 

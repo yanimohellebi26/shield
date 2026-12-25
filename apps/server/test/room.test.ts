@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client, type Room } from '@colyseus/sdk';
-import { defineRoom, defineServer } from '@colyseus/core';
+import { CloseCode, defineRoom, defineServer } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import type { Command, GameView } from '@shield/engine';
 import { ShieldRoom, type LobbyMessage } from '../src/ShieldRoom';
@@ -9,9 +9,17 @@ import { ShieldRoom, type LobbyMessage } from '../src/ShieldRoom';
 const PORT = 2600 + Math.floor(Math.random() * 300);
 let server: ReturnType<typeof defineServer>;
 
+/** A table whose game step always fails, to check that the damage stays there. */
+class BrokenRoom extends ShieldRoom {}
+Object.assign(BrokenRoom.prototype, {
+  play() {
+    throw new Error('broken on purpose');
+  },
+});
+
 beforeAll(async () => {
   process.env.SHIELD_TIME_SCALE = '0.005';
-  server = defineServer({ transport: new WebSocketTransport(), rooms: { shield: defineRoom(ShieldRoom), open: defineRoom(ShieldRoom, { open: true }) } });
+  server = defineServer({ transport: new WebSocketTransport(), rooms: { shield: defineRoom(ShieldRoom), open: defineRoom(ShieldRoom, { open: true }), broken: defineRoom(BrokenRoom) } });
   await server.listen(PORT);
 });
 afterAll(async () => {
@@ -143,6 +151,26 @@ describe('online table', () => {
     await waitFor(() => errors.some((e) => e.startsWith('Illegal command')));
     await host.leave();
     await guest.leave();
+  });
+
+  it('an error in one game closes that table only', async () => {
+    const host = await new Client(`ws://localhost:${PORT}`).create('shield', { name: 'Ana', seats: 2 });
+    const lobbies: LobbyMessage[] = [];
+    host.onMessage('lobby', (m: LobbyMessage) => lobbies.push(m));
+
+    const broken = await new Client(`ws://localhost:${PORT}`).create('broken', { name: 'Ben', seats: 2 });
+    for (const type of ['lobby', 'update', 'error', 'clock']) broken.onMessage(type, () => undefined);
+    let left: number | undefined;
+    broken.onLeave((code) => (left = code));
+    // A failing message is dropped; the failing turn, played by the timer, ends the table.
+    broken.onMessage('start', () => broken.send('cmd', { type: 'act', action: { type: 'charge' } }));
+    broken.send('start');
+    await waitFor(() => left !== undefined);
+    expect(left).toBe(CloseCode.WITH_ERROR);
+
+    host.send('seats', 5);
+    await waitFor(() => lobbies.at(-1)?.seats === 5);
+    await host.leave();
   });
 
   it('someone joining a game in progress waits, then plays the next game as an extra seat', async () => {

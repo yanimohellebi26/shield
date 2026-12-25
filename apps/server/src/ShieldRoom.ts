@@ -1,4 +1,4 @@
-import { Room, type Client } from '@colyseus/core';
+import { CloseCode, Room, type Client } from '@colyseus/core';
 import {
   actorOf,
   apply,
@@ -16,6 +16,7 @@ import {
   type GameRecord,
   type GameState,
 } from '@shield/engine';
+import { parseCommand } from './parseRecord';
 import { saveRecord } from './records';
 
 /**
@@ -160,14 +161,6 @@ function delocalize(cmd: Command, playerId: string): Command {
   return cmd;
 }
 
-function isCommand(x: unknown): x is Command {
-  if (!x || typeof x !== 'object') return false;
-  const c = x as { type?: unknown; action?: { type?: unknown; target?: unknown } };
-  if (c.type === 'lifeSwap' || c.type === 'acceptLife' || c.type === 'declineLife') return true;
-  if (c.type !== 'act' || !c.action || typeof c.action.type !== 'string') return false;
-  return ['attack', 'charge', 'shieldSelf', 'shieldOther', 'pass'].includes(c.action.type) && (c.action.target === undefined || typeof c.action.target === 'string');
-}
-
 function newCode(): string {
   // No easily confused letters (I/O/0/1).
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -188,15 +181,15 @@ export class ShieldRoom extends Room {
   private openTimer: ReturnType<typeof setTimeout> | undefined;
   private opensAt = 0;
 
-  onCreate(options: { seats?: number; open?: boolean }) {
+  onCreate(options: { seats?: unknown; open?: unknown }) {
     this.roomId = newCode();
     this.open = options?.open === true;
     if (this.open) this.maxClients = OPEN_SEATS;
-    this.seats = this.open ? OPEN_SEATS : this.clampSeats(options?.seats ?? 4);
+    this.seats = this.open ? OPEN_SEATS : this.clampSeats(options?.seats);
     this.autoDispose = true;
 
     this.onMessage('seats', (client, n: unknown) => {
-      if (this.open || !this.isHost(client) || this.game || typeof n !== 'number') return;
+      if (this.open || !this.isHost(client) || this.game || !Number.isFinite(n)) return;
       this.seats = Math.max(this.clampSeats(n), this.humans.length);
       this.sendLobby();
     });
@@ -216,7 +209,7 @@ export class ShieldRoom extends Room {
     this.onMessage('chat', (client, msg: unknown) => this.onChat(client, msg));
   }
 
-  onJoin(client: Client, options: { name?: string; key?: string; record?: boolean }) {
+  onJoin(client: Client, options: { name?: unknown; key?: unknown; record?: unknown }) {
     const key = typeof options?.key === 'string' && options.key.length >= 8 ? options.key.slice(0, 64) : undefined;
     // Coming back with the same seat key (phone woke up, tab reopened): give the seat back.
     const back = key ? this.humans.find((h) => h.key === key) : undefined;
@@ -232,7 +225,7 @@ export class ShieldRoom extends Room {
       return;
     }
     if (this.present().length >= MAX_PLAYERS) throw new Error('This table is full.');
-    const name = String(options?.name ?? '').trim().slice(0, 16) || `Joueur ${this.humans.length + 1}`;
+    const name = (typeof options?.name === 'string' ? options.name : '').trim().slice(0, 16) || `Joueur ${this.humans.length + 1}`;
     this.humans.push({ sessionId: client.sessionId, name, no: ++this.arrivals, record: options?.record === true, connected: true, key });
     // Before a game the table grows with its guests; during one, newcomers wait for the next.
     if (!this.game && this.humans.length > this.seats) this.seats = this.humans.length;
@@ -304,7 +297,7 @@ export class ShieldRoom extends Room {
   private openIn(ms: number) {
     clearTimeout(this.openTimer);
     this.opensAt = Date.now() + ms * timeScale();
-    this.openTimer = setTimeout(() => {
+    this.openTimer = this.later(() => {
       this.opensAt = 0;
       // Someone who let the bot finish their game is not watching: free the seat.
       for (const h of this.present()) if ((h.missed ?? 0) >= MISSED_TURNS) this.client(h)?.leave(4000);
@@ -349,10 +342,12 @@ export class ShieldRoom extends Room {
 
   private onCommand(client: Client, raw: unknown) {
     const h = this.human(client.sessionId);
-    if (!this.game || !h?.playerId || !isCommand(raw)) return;
+    // Rebuilt from its known fields: nothing else a client sends reaches the engine or the dataset.
+    const cmd = parseCommand(raw);
+    if (!this.game || !h?.playerId || !cmd) return;
     h.missed = 0;
     // The engine decides who may act now (life replacement is allowed on anyone's turn).
-    this.play(h.playerId, delocalize(raw, h.playerId), 'human');
+    this.play(h.playerId, delocalize(cmd, h.playerId), 'human');
   }
 
   private onChat(client: Client, raw: unknown) {
@@ -427,7 +422,7 @@ export class ShieldRoom extends Room {
         if (x.playerId) this.client(x)?.send('clock', localize({ player: pid, ms: delay * timeScale() } satisfies ClockMessage, x.playerId));
       }
     }
-    this.timer = setTimeout(() => {
+    this.timer = this.later(() => {
       const now = this.game;
       if (!now || now.phase === 'over' || actorOf(now) !== pid) return;
       if (h?.connected) h.missed = (h.missed ?? 0) + 1;
@@ -436,6 +431,26 @@ export class ShieldRoom extends Room {
   }
 
   // ------------------------------------------------------------------ helpers
+
+  /**
+   * Colyseus sends here whatever a message handler or a lifecycle method throws. The message is
+   * dropped and the table goes on; the other tables never notice.
+   */
+  onUncaughtException(err: Error, method: string) {
+    console.error(`[${this.roomId}] error in ${method}:`, err.cause ?? err);
+  }
+
+  /** setTimeout for the game flow. Without its next step a table is stuck, so an error closes it, and only it. */
+  private later(step: () => void, ms: number) {
+    return setTimeout(() => {
+      try {
+        step();
+      } catch (err) {
+        console.error(`[${this.roomId}] table closed after an error:`, err);
+        void this.disconnect(CloseCode.WITH_ERROR);
+      }
+    }, ms);
+  }
 
   /** A refusal during a game also discards what was recorded of it so far. */
   private setRecord(h: Human, ok: boolean) {
@@ -514,7 +529,9 @@ export class ShieldRoom extends Room {
     return !!this.game && !h.playerId;
   }
 
-  private clampSeats(n: number) {
+  /** Any whole number of seats the rules allow; 4 when `n` is not a number. */
+  private clampSeats(n: unknown) {
+    if (typeof n !== 'number' || !Number.isFinite(n)) return 4;
     return Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, Math.round(n)));
   }
 }

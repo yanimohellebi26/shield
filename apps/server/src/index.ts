@@ -12,6 +12,15 @@ const server = defineServer({
   transport: new WebSocketTransport({ pingInterval: 10_000, pingMaxRetries: 3 }),
   rooms: { shield: defineRoom(ShieldRoom), open: defineRoom(ShieldRoom, { open: true }) },
   express: mountApi,
+  // By default Colyseus closes every table on the first error nobody caught: handled below instead.
+  gracefullyShutdown: false,
 });
+for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => void server.gracefullyShutdown());
 
-server.listen(port).then(() => console.log(`SHIELD server listening on :${port}`));
+await server.listen(port);
+console.log(`SHIELD server listening on :${port}`);
+
+// Last resort, once the server is up. Rooms already isolate their own errors; one that slips
+// through is logged, and the tables being played go on.
+process.on('uncaughtException', (err) => console.error('uncaught exception:', err));
+process.on('unhandledRejection', (err) => console.error('unhandled rejection:', err));

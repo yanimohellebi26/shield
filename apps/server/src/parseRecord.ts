@@ -26,7 +26,8 @@ const RULE_CHECKS: { [K in keyof RuleOptions]: (v: unknown) => boolean } = {
   jokers: isBool,
 };
 
-function parseCommand(x: unknown): Command | null {
+/** A game command from an untrusted source, rebuilt from its known fields; null when it is not one. */
+export function parseCommand(x: unknown): Command | null {
   if (!isObject(x)) return null;
   if (x.type === 'lifeSwap' || x.type === 'acceptLife' || x.type === 'declineLife') return { type: x.type };
   if (x.type !== 'act' || !isObject(x.action)) return null;

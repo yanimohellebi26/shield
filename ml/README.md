@@ -1,7 +1,8 @@
 # Reinforcement learning on SHIELD
 
 An agent learns SHIELD by playing: 2 to 8 players, hidden shields, and one winner. Trained weights run in the browser
-as the "AI" opponent.
+as the "Hard" level. In this file `hard` means the hand-written bot that held that place before, now only a reference and
+the fallback when the weights cannot be downloaded.
 
 ## The problem
 
@@ -159,6 +160,13 @@ average player wins 25 %.
 - Without the computed odds the agent does worse against `hard`, but the two seeds are 6 points apart: the size of the effect is
   not known.
 - Two seeds per variant show a direction, not a firm result. More seeds are planned.
+
+### Why `table` is the one in the game
+
+Alone against three copies of one run, an agent from another run wins 22.5 % against `table`, 22.0 % against `table-2` and
+23.0 % against `table-3`: as opponents they are within about a point. `table` is the only one whose exploitability was measured.
+
+A report in French, with the training curve and what did not work, is in [`docs/RAPPORT_RL.md`](../docs/RAPPORT_RL.md).
 
 ## Known limits
 

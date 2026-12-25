@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { OPPONENT_LEVELS, type Opponent } from '@shield/engine';
+import { PLAYABLE_LEVELS, type PlayableLevel } from '@shield/engine';
 
 /** What this browser remembers about its player: results, chosen level, whether the game was taught. */
 export interface Results {
@@ -39,10 +39,11 @@ export function addResult(won: boolean) {
 }
 export const useResults = () => useSyncExternalStore(subscribe, () => results);
 
-const savedLevel = read<Opponent>('shield.level', 'normal');
-let level: Opponent = OPPONENT_LEVELS.includes(savedLevel) ? savedLevel : 'normal';
+const savedLevel = read<PlayableLevel | 'hard'>('shield.level', 'normal');
+// 'hard' was a level of its own until the trained agent took its place.
+let level: PlayableLevel = savedLevel === 'hard' ? 'trained' : PLAYABLE_LEVELS.includes(savedLevel) ? savedLevel : 'normal';
 export const botLevel = () => level;
-export function setBotLevel(l: Opponent) {
+export function setBotLevel(l: PlayableLevel) {
   level = l;
   write('shield.level', l);
   notify();

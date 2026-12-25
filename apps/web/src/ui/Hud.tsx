@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { OPPONENT_LEVELS, cardLabel, MAX_PLAYERS, MIN_PLAYERS, type Card, type Command } from '@shield/engine';
+import { PLAYABLE_LEVELS, cardLabel, MAX_PLAYERS, MIN_PLAYERS, type Card, type Command } from '@shield/engine';
 import { online } from '../net/online';
 import { wakeServer } from '../net/server';
 import { seatLayouts } from '../game/layout';
@@ -120,7 +120,7 @@ function LevelPicker() {
     <div className="field">
       <span>{t('level.title')}</span>
       <div className="segmented levels" role="radiogroup" aria-label={t('level.title')}>
-        {OPPONENT_LEVELS.map((l) => (
+        {PLAYABLE_LEVELS.map((l) => (
           <button key={l} role="radio" aria-checked={l === level} className={l === level ? 'on' : ''} onClick={() => setBotLevel(l)}>
             {t(`level.${l}`)}
           </button>

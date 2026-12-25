@@ -1,6 +1,6 @@
 # Apprendre à jouer à SHIELD par renforcement
 
-Rapport d'étape, 25 décembre 2026. Une seconde série d'entraînements est en cours ; les points qu'elle doit trancher sont signalés.
+Rapport d'étape, 25 décembre 2026.
 
 ## 1. Question
 
@@ -54,7 +54,7 @@ Dans l'autre sens, un `hard` seul parmi des agents `table` gagne 40,5 % des duel
 
 ### L'agent est-il exploitable ?
 
-On fige l'agent et on en entraîne un autre dans le seul but de le battre. S'il gagne plus qu'un joueur moyen, l'agent figé a une faiblesse. Les attaquants `copy` partent d'une copie de leur cible ; 100 000 donnes par ligne :
+On fige l'agent et on en entraîne un autre dans le seul but de le battre. S'il gagne plus qu'un joueur moyen, l'agent figé a une faiblesse. Les attaquants `copy` (0,3 milliard de décisions) et `long` (1 milliard) partent d'une copie de leur cible ; 100 000 donnes par ligne :
 
 | Attaquant | Joueurs | Il gagne | Joueur moyen |
 |---|---|---|---|
@@ -62,38 +62,51 @@ On fige l'agent et on en entraîne un autre dans le seul but de le battre. S'il 
 | `copy2-1` | 2 | 49,9 % [49,8 ; 50,1] | 50 % |
 | `copy4-1` | 4 | 27,3 % [27,1 ; 27,4] | 25 % |
 | `copy4-2` | 4 | 27,2 % [27,0 ; 27,3] | 25 % |
+| `long4-1` | 4 | 28,4 % [28,3 ; 28,5] | 25 % |
+| `long4-2` | 4 | 28,4 % [28,3 ; 28,6] | 25 % |
+| `copy8-1` | 8 | 13,5 % [13,5 ; 13,6] | 12,5 % |
 
-En duel, aucun attaquant n'a trouvé de faille. Cela ne prouve pas qu'il n'y en a pas, car cette mesure ne donne qu'une borne inférieure. À 4 joueurs la faiblesse est réelle, et deux graines la retrouvent.
+En duel, aucun attaquant n'a trouvé de faille. Cela ne prouve pas qu'il n'y en a pas, car cette mesure ne donne qu'une borne inférieure. À 4 joueurs la faiblesse est réelle, et deux graines la retrouvent. Avec environ trois fois plus de décisions, l'attaquant passe de 27,2 à 28,4 % : l'écart grandit encore, donc la vraie faille est peut-être plus large. À 8 joueurs, le seul attaquant entraîné gagne 1 point.
+
+Un attaquant se spécialise : contre trois `hard`, `long4-1` et `long4-2` ne gagnent que 44,9 % et 45,4 %, là où `table` gagne 59,4 %.
 
 ### Ce que chaque élément apporte
 
-À 4 joueurs, 0,15 milliard de décisions, deux graines par variante, seul contre trois `hard` :
+À 4 joueurs, 0,15 milliard de décisions, cinq graines par variante. Moyenne des cinq, avec la plus basse et la plus haute ; un joueur moyen gagne 25 % :
 
-| Entraînement | Graine 1 | Graine 2 |
+| Entraînement | seul contre 3 `hard` | seul contre 3 agents complets |
 |---|---|---|
-| complet | 66,2 % | 65,1 % |
-| sans les anciennes versions | 63,2 % | 62,8 % |
-| sans les chances calculées | 56,6 % | 62,8 % |
+| complet | 65,5 % (64,7 à 66,0) | 23,2 % (22,1 à 24,6) |
+| sans les anciennes versions | 63,3 % (60,8 à 66,8) | 24,4 % (23,9 à 24,8) |
+| sans les chances calculées | 62,0 % (56,7 à 64,4) | 22,0 % (20,1 à 22,9) |
 
-Les anciennes versions apportent 2 à 3 points contre `hard`, mais rien contre des agents entraînés. Sans les chances calculées, le résultat baisse, mais les deux graines ont 6 points d'écart : l'ampleur de l'effet reste inconnue. Trois graines de plus par variante sont en cours.
+Les chances calculées aident contre `hard` : 3,5 points en moyenne, et le meilleur entraînement sans elles reste sous le moins bon avec elles. L'utilité des anciennes versions n'est pas démontrée. Elles apportent 2,1 points en moyenne contre `hard`, mais le meilleur entraînement sans elles dépasse tous les autres, et contre des agents entraînés on fait 1,2 point de mieux sans elles. Ces entraînements sont courts : rien ne dit que ce soit pareil à 1 milliard de décisions.
 
 ## 5. Ce qui n'a pas marché
 
 **La fin de l'entraînement fait perdre des points contre `hard`.**
 
-![Part des parties gagnées contre hard pendant l'entraînement, à 2, 4 et 8 joueurs](figures/courbe-table.png)
+![Part des parties gagnées contre hard pendant l'entraînement, à 2, 4 et 8 joueurs, pour cinq graines](figures/courbe-table.png)
 
-Chaque point est une évaluation d'environ 6 000 parties, la ligne en moyenne dix. À 2 joueurs, tout est acquis dès les premières dizaines de millions de décisions. À 8 joueurs, l'agent gagne environ 60 % des parties jusqu'à 750 millions de décisions, puis tombe à 48 %. À 4 joueurs, il perd environ 4 points. L'explication probable est qu'il se spécialise contre des joueurs qui lui ressemblent, mais elle n'est pas vérifiée. Choisir le point de reprise le meilleur contre `hard` aurait gonflé le tableau ci-dessus ; c'est la version finale qui est mesurée et livrée.
+Une ligne fine par graine, chacune en moyenne de dix évaluations d'environ 6 000 parties ; la ligne épaisse est la moyenne des cinq. À 2 joueurs, tout est acquis dès les premières dizaines de millions de décisions. Entre 200-300 millions de décisions et les 100 derniers millions, la moyenne passe de 63,6 à 60,6 % à 4 joueurs et de 60,7 à 55,2 % à 8 joueurs. À 4 joueurs, les cinq graines baissent ; à 8, quatre baissent nettement et la cinquième ne bouge presque pas. Les nombres de la figure suivent l'entraînement ; ceux du tableau plus bas mesurent la version finale, sur 50 000 donnes. L'explication probable est que l'agent se spécialise contre des joueurs qui lui ressemblent, mais elle n'est pas vérifiée. Choisir le point de reprise le meilleur contre `hard` aurait gonflé le tableau ci-dessus ; c'est la version finale qui est mesurée et livrée.
 
-**Le résultat à 8 joueurs dépend de la graine.** Trois entraînements identiques donnent 47,6 %, 58,1 % et 49,0 % contre `hard`. À 2 et 4 joueurs, ils tiennent en un point environ. Deux graines de plus sont en cours ; d'ici là, aucune conclusion à 8 joueurs.
+**Le résultat à 8 joueurs dépend de la graine.** Cinq entraînements identiques donnent, contre `hard` :
 
-**Des agents issus de graines différentes s'entendent mal.** Seul parmi les copies d'un autre entraînement, un agent gagne toujours moins qu'un joueur moyen : 21,7 à 23,8 % à 4 joueurs, 9,7 à 12,1 % à 8. Chacun semble avoir appris une façon de jouer qui marche surtout entre semblables.
+| Joueurs | Graine 1 (`table`) | 2 | 3 | 4 | 5 | Moyenne | Écart-type |
+|---|---|---|---|---|---|---|---|
+| 2 | 59,5 % | 59,4 % | 59,5 % | 58,9 % | 59,9 % | 59,4 % | 0,4 |
+| 4 | 59,4 % | 60,6 % | 60,0 % | 61,1 % | 61,6 % | 60,5 % | 0,9 |
+| 8 | 47,6 % | 58,1 % | 49,0 % | 58,7 % | 53,9 % | 53,5 % | 5,1 |
+
+À 8 joueurs, l'agent dépasse toujours largement un joueur moyen (12,5 %), mais l'ampleur change d'un entraînement à l'autre. `table`, la version du jeu, y est la moins bonne des cinq. Contre `normal`, les cinq restent groupés, de 28,1 à 28,8 %.
+
+**Des agents issus de graines différentes s'entendent mal.** Seul parmi les copies d'un autre entraînement, un agent gagne toujours moins qu'un joueur moyen : 21,2 à 23,8 % à 4 joueurs, 5,9 à 12,1 % à 8. Chacun semble avoir appris une façon de jouer qui marche surtout entre semblables.
 
 **Le premier attaquant à 4 joueurs était trop faible.** Parti de zéro, il plafonnait à 20,4 %, moins qu'un joueur moyen, et ne disait donc rien de sa cible. Partir d'une copie de la cible a rendu la mesure utile.
 
 ## 6. L'agent dans le jeu
 
-C'est le niveau « Difficile » depuis le 25 décembre. Les poids sont ceux de `table`, première graine. Seul contre trois agents identiques, un agent d'une autre graine gagne en moyenne 22,5 % contre `table`, 22,0 % contre `table-2` et 23,0 % contre `table-3` : comme adversaires, les trois se valent à environ un point près. `table` est le seul dont on a mesuré l'exploitabilité, et c'est ce qui a décidé.
+C'est le niveau « Difficile » depuis le 25 décembre. Les poids sont ceux de `table`, première graine, choisie avant que les quatre autres existent. À 4 joueurs, les cinq se valent comme adversaires : un agent d'une autre graine gagne en moyenne de 22,2 à 22,9 % parmi leurs copies. À 8 joueurs, `table-4` paraît plus forte (7,4 %, contre 9,6 à 10,6 % pour les autres). `table` reste pour l'instant la seule dont on a mesuré l'exploitabilité.
 
 Un test vérifie que le jeu voit les mêmes nombres et donne les mêmes probabilités qu'à l'entraînement, à 0,01 près.
 
@@ -101,9 +114,10 @@ Un test vérifie que le jeu voit les mêmes nombres et donne les mêmes probabil
 
 - Tout est mesuré entre programmes. Aucun résultat contre des humains n'est disponible.
 - Dans le jeu, on peut remplacer sa vie pendant le tour d'un autre ; l'agent ne le fait qu'à son tour.
-- Les tableaux principaux portent sur une seule graine. Leurs intervalles couvrent le hasard des donnes, pas celui de l'entraînement.
+- Le tableau contre les bots, au début de la partie 4, porte sur une seule graine. Ses intervalles couvrent le hasard des donnes, pas celui de l'entraînement ; la dispersion entre graines est dans la partie 5.
+- L'exploitabilité n'est mesurée que pour `table`, et à 8 joueurs avec un seul attaquant.
 - PPO n'a pas encore été validé sur un problème dont la solution est connue.
 
 ## 8. Refaire les mesures
 
-Les commandes sont dans [`ml/README.md`](../ml/README.md), les chiffres bruts dans `ml/results/`. La figure se redessine depuis `ml/` avec `python -m shield_rl.figures results/curves/table.jsonl ../docs/figures/courbe-table.png` (matplotlib en plus).
+Les commandes sont dans [`ml/README.md`](../ml/README.md), les chiffres bruts dans `ml/results/`. La figure se redessine depuis `ml/` avec `python -m shield_rl.figures ../docs/figures/courbe-table.png results/curves/table*.jsonl` (matplotlib en plus).

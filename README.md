@@ -33,8 +33,9 @@ it, and still plays when the network cannot be downloaded:
 | 4 | 25 % | 40.0 % [39.5 ; 40.4] | 59.8 % [59.3 ; 60.3] |
 | 8 | 12.5 % | 28.0 % [27.8 ; 28.3] | 47.7 % [47.4 ; 48.1] |
 
-Luck weighs a lot in SHIELD: a player that moves at random still wins 11.8 % of duels against `hard`. This is ongoing
-coursework: how exploitable the agent is, and what each part of the method brings, are still being measured. The method,
+These rows are one training run. Four more, identical but for the seed, agree within about 2 points, except with 8 players
+against `hard`: 47.6 to 58.7 %. Luck weighs a lot in SHIELD: a player that moves at random still wins 11.8 % of duels against `hard`. This is ongoing
+coursework: with 4 players, an agent trained only to beat it wins 28.4 % of games instead of 25 %. The method,
 the full tables and the known limits are in [`ml/README.md`](ml/README.md); a report in French is in
 [`docs/RAPPORT_RL.md`](docs/RAPPORT_RL.md).
 

@@ -35,7 +35,7 @@ apps/web/
   src/game/director.ts  Turns engine events into choreography (flyers, popups, bursts, log lines)
   src/game/layout.ts    World-space layout: seats, slots, deck/discard, landscape vs portrait
   src/three/            React Three Fiber scene: Card3D, Table, Seat, Effects, textures, anchors
-  src/ui/               DOM UI: Hud (lobby, action bar, game over), Overlay (nameplates/tiles), Modals, i18n, prefs, icons
+  src/ui/               DOM UI: Hud (lobby, action bar, game over), Overlay (nameplates/tiles), Modals, NoTable (no WebGL, or an error in the table), i18n, prefs, icons
 tools/import-cards.mjs  Re-imports and recolours the card SVGs
 ```
 

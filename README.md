@@ -18,6 +18,24 @@ the full rules are in [`SHIELD_REGLES.md`](SHIELD_REGLES.md) (section 14 lists t
 |---|---|
 | ![Lobby](docs/screenshots/lobby.jpg) | <img src="docs/screenshots/table-phone.jpg" alt="Five-player game on a phone" width="260"> |
 
+## An opponent that learned by playing
+
+The "AI" level is a neural network trained by reinforcement learning (PPO in self-play), with no example of human play.
+The rules were written again in C++ for training, and tests check that they give the same games as the TypeScript engine.
+The trained network runs in the browser and only sees what a player at the table may know.
+
+Share of games it wins alone at a table of the game's own bots, with the 95 % interval:
+
+| Players | Average player | against `normal` bots | against `hard` bots |
+|---|---|---|---|
+| 2 | 50 % | 61.0 % [60.5 ; 61.6] | 59.4 % [58.9 ; 60.0] |
+| 4 | 25 % | 40.0 % [39.5 ; 40.4] | 59.8 % [59.3 ; 60.3] |
+| 8 | 12.5 % | 28.0 % [27.8 ; 28.3] | 47.7 % [47.4 ; 48.1] |
+
+Luck weighs a lot in SHIELD: a player that moves at random still wins 11.8 % of duels against `hard`. This is ongoing
+coursework: how exploitable the agent is, and what each part of the method brings, are still being measured. The method,
+the full tables and the known limits are in [`ml/README.md`](ml/README.md).
+
 ## What is in it
 
 - **Rules engine** in pure TypeScript (`packages/engine`): deterministic with a seeded RNG, no UI or network code.
@@ -33,15 +51,15 @@ the full rules are in [`SHIELD_REGLES.md`](SHIELD_REGLES.md) (section 14 lists t
   A test compares them with 12,000 simulated attacks and requires a gap under 3.5 points.
 - **3D table** with React Three Fiber, with a portrait layout for phones. Animations run on real time and skip ahead when a
   device is too slow; the picture resolution drops by itself on weak graphics hardware.
-- **Game records** for later reinforcement-learning work: with the agreement of its human players, a game is saved as its
+- **Game records**, to study how people play: with the agreement of its human players, a game is saved as its
   seed and list of commands. Online games are recorded by the server; games played in the browser are sent to it and
   replayed with the engine before they are stored. Names are never stored, the box in the lobby is unticked by default,
   and one refusal at a table is enough to keep nothing (see [`docs/DATASET.md`](docs/DATASET.md)).
 - **Quick game**: strangers share an open table of 4 that starts by itself within 20 seconds, with bots in the empty seats.
   A running game is closed to newcomers, turns are shorter, and players only exchange ready-made reactions.
 - **Guided first game**: short tips about what is on the table, in place of a rules page. It never blocks a move.
-- **Three computer levels** that see the same public view. Win rate of one hard bot against three normal ones: 37.5 %
-  (25 % by chance, 4,000 simulated games); against one normal bot, 53.9 %.
+- **Four computer levels** that see the same public view: three written by hand and the trained agent above. Win rate of one
+  hard bot against three normal ones: 37.5 % (25 % by chance, 4,000 simulated games); against one normal bot, 53.9 %.
 - **Invitation links** (`?table=ABCDE`), a visible turn clock, results kept in the browser, installable on a phone.
 - **Balance study** by simulation of thousands of bot games (see [`docs/EQUILIBRAGE.md`](docs/EQUILIBRAGE.md)), which chose
   the current rule variants.
@@ -92,15 +110,16 @@ Dev URL switches: `?autoplay` (your seat plays itself), `?speed=3`, `?off=bloom,
 npm test           # Vitest: rules engine (packages/engine/test) + server integration with two clients (apps/server/test)
 npm run e2e        # Playwright, starts its own dev and game servers, needs Google Chrome
 npm run balance -w @shield/engine   # balance simulations, see docs/EQUILIBRAGE.md
+cd ml && PYTHONPATH=. python -m pytest -q tests   # training code, needs g++ and ml/requirements.txt
 ```
 
 `npm run e2e` covers: no-stall robustness (8 players on desktop, 4× slower CPU, phone), render budget, a two-browser
-online game with a mid-game reload, the lobby (server wake-up, refusing the recording), and joker rendering. It renders with SwiftShader (no GPU) and uses timing
+online game with a mid-game reload, the lobby (server wake-up, refusing the recording), a browser without WebGL, and joker rendering. It renders with SwiftShader (no GPU) and uses timing
 thresholds, so run it on an otherwise idle machine. To check the deployed site instead:
 `cd apps/web && npx playwright test -c playwright.live.config.ts online`.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs the typecheck, `npm test` and the build on every push to `master`
-and on pull requests.
+GitHub Actions (`.github/workflows/ci.yml`) runs the typecheck, `npm test`, the build and the `ml/` tests on every push to
+`master` and on pull requests.
 
 ## Layout
 
@@ -111,6 +130,7 @@ and on pull requests.
   - `src/game/director.ts` — turns engine events into card animations, popups and effects.
   - `src/game/layout.ts` — table/seat geometry for 2–8 players (landscape and portrait).
   - `src/three/*` — 3D scene, cards, table, effects. `src/ui/*` — HUD, lobby, projected labels.
+- `ml/` — reinforcement learning: C++ training engine, PPO, evaluation, results.
 - `tools/` — card import, dataset download.
 
 ## Design

@@ -100,8 +100,10 @@ export function seatLayouts(n: number, localIndex: number): SeatLayout[] {
       return { pos: [x, 0, z], scale: 0.55, rel, tile: true };
     }
     const theta = Math.PI / 2 + (2 * Math.PI * rel) / n;
-    const scale = local ? 1.22 : n <= 4 ? 1.12 : n <= 6 ? 1.02 : 0.94;
-    return { pos: [7.0 * Math.cos(theta), 0, (local ? 4.25 : 4.0) * Math.sin(theta)], scale, rel, tile: false };
+    // Up to four players leave free felt: larger cards, and side seats further in so they stay on the table.
+    const roomy = n <= 4;
+    const scale = local ? (roomy ? 1.5 : 1.22) : roomy ? 1.36 : n <= 6 ? 1.02 : 0.94;
+    return { pos: [(roomy ? 6.2 : 7.0) * Math.cos(theta), 0, (local ? 4.25 : 4.0) * Math.sin(theta)], scale, rel, tile: false };
   });
 }
 
